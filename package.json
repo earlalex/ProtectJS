@@ -1,0 +1,65 @@
+{
+  "name": "protectjs",
+  "version": "2.0.0",
+  "description": "Lightweight, zero-dependency runtime Design-by-Contract and Aspect-Oriented Programming (AOP) class wrapper for JavaScript and TypeScript.",
+  "type": "module",
+  "main": "./dist/protect.cjs",
+  "module": "./dist/protect.esm.js",
+  "browser": "./dist/protect.min.js",
+  "types": "./types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "import": "./dist/protect.esm.js",
+      "require": "./dist/protect.cjs",
+      "default": "./dist/protect.esm.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src",
+    "types",
+    "js/protect.min.js",
+    "js/protect.min.js.map",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "sideEffects": true,
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/*.test.mjs && node tests/cjs.test.cjs",
+    "verify": "npm run build && npm run typecheck && npm test"
+  },
+  "keywords": [
+    "protectjs",
+    "design-by-contract",
+    "aop",
+    "aspect-oriented",
+    "proxy",
+    "runtime-types",
+    "type-checking",
+    "access-control",
+    "protected",
+    "class-decorator",
+    "zero-dependency"
+  ],
+  "author": "Earl Alexander <https://github.com/earlalex>",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/earlalex/ProtectJS.git"
+  },
+  "homepage": "https://github.com/earlalex/ProtectJS#readme",
+  "bugs": {
+    "url": "https://github.com/earlalex/ProtectJS/issues"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "typescript": "^5.8.0"
+  }
+}

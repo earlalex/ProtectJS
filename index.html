@@ -1,150 +1,290 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 
 <head>
-	<meta charset="utf-8">
-	<meta name="viewport" content="width=device-width">
-  <meta name="description" content="ProtectJS is a dynamic type checking and enforcement class decorator that extends the window object.">
-	<title>ProtectJS</title>
-  <link href="enlighterjs/enlighterjs.min.css" rel="stylesheet" type="text/css"/>
-	<link href="css/style.css" rel="stylesheet" type="text/css" />
-  <script type="module" src="js/protect.min.js"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="ProtectJS is a lightweight, zero-dependency runtime Design-by-Contract and Aspect-Oriented Programming (AOP) class wrapper for JavaScript and TypeScript.">
+  <title>ProtectJS v2.0.0 — Runtime Design-by-Contract &amp; AOP for JavaScript</title>
+  <link href="css/style.css" rel="stylesheet" type="text/css">
+  <script src="js/protect.min.js"></script>
 </head>
 
 <body>
-	<header>
-    <div>
-		<h1><img class="logo" src="img/pjs-logo.svg" alt="ProtectJS logo." > ProtectJS</h1>
-    <h2>Pledged to protect and serve Javascript classes.</h2>
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="brand">
+        <img class="logo" src="img/pjs-logo.svg" alt="ProtectJS shield logo">
+        <div>
+          <div class="brand-title">
+            <h1>ProtectJS</h1>
+            <span class="version-badge">v2.0.0</span>
+          </div>
+          <p class="tagline">Pledged to protect and serve JavaScript classes.</p>
+        </div>
+      </div>
+
+      <nav class="header-nav" aria-label="Primary navigation">
+        <a href="#quickstart">Quick Start</a>
+        <a href="#playground">Try Live</a>
+        <a href="#features">Features</a>
+        <a href="https://github.com/earlalex/ProtectJS" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+
+      <div class="js-badge" title="Pure zero-dependency JavaScript">
+        <span>Keep calm, it's only</span>
+        <img class="js-icon" src="img/js-logo.png" alt="JavaScript">
+      </div>
     </div>
-    <p>Keep calm it's only <img class="logo" src="img/js-logo.png" alt="Javascript"><span style="display:none">Javasript</span></p>
   </header>
+
   <main>
-    <article>
-      <i><img src="img/alarm-light.png" alt="Flashing alarm." class="flash"></i>
-      <section>
-      <h1>Code has the right to remain protected.</h1>
-      <p><a href="https://github.com/earlalex/ProtectJS"><img src="img/gh-logo.png" alt="ProtectJS Github repository.">&nbsp;- Source</a><a href="https://github.com/earlalex"><img src="img/gh-logo.png" alt="Github repository for user earlalex.">&nbsp;- Author</a></p>
-      <code>
-      <pre>
-<blockquote>/*
+    <!-- Hero & Quick Start -->
+    <section class="hero" id="quickstart">
+      <div class="hero-lead">
+        <div class="alarm-wrap" aria-hidden="true">
+          <img src="img/alarm-light.png" alt="" class="flash">
+        </div>
+        <div class="hero-copy">
+          <h2>Code has the right to remain protected.</h2>
+          <p class="hero-subtitle">
+            A zero-dependency runtime <strong>Design-by-Contract</strong> and
+            <strong>Aspect-Oriented Programming (AOP)</strong> class wrapper for Browsers, Node.js, Bun, Deno, and Web Workers.
+            Enforce <code>new</code> instantiation, lock inheritance, hide <code>__</code> members, validate runtime types &amp; <code>Promise&lt;T&gt;</code> contracts, and run <code>__before</code> / <code>__after</code> hooks.
+          </p>
 
-      ProtectJS is a dynamic type checking and enforcement class decorator that extends the window object: window.__Protect__
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="#playground">Launch Live Playground</a>
+            <a class="btn btn-outline" href="https://github.com/earlalex/ProtectJS" target="_blank" rel="noopener noreferrer">
+              <img src="img/gh-logo.png" alt="" class="btn-icon"> Source
+            </a>
+            <a class="btn btn-outline" href="https://github.com/earlalex" target="_blank" rel="noopener noreferrer">
+              <img src="img/gh-logo.png" alt="" class="btn-icon"> Author
+            </a>
+          </div>
 
-      A protected class can only be instantiated and accessed using the new reserved word.
+          <div class="install-box" aria-label="Installation commands">
+            <div class="install-tabs" role="tablist">
+              <button type="button" class="install-tab active" role="tab" aria-selected="true" data-install="npm">npm</button>
+              <button type="button" class="install-tab" role="tab" aria-selected="false" data-install="esm">ES Module</button>
+              <button type="button" class="install-tab" role="tab" aria-selected="false" data-install="cdn">Browser &lt;script&gt;</button>
+            </div>
+            <div class="install-cmd-row">
+              <code id="install-snippet">npm install protectjs</code>
+              <button type="button" id="copy-install-btn" class="copy-btn" aria-label="Copy install command">Copy</button>
+            </div>
+          </div>
+        </div>
+      </div>
 
-      The first parameter must be a boolean value to determining if the protected class can be extended.
+      <div class="code-card">
+        <div class="code-card-header">
+          <div class="window-dots" aria-hidden="true">
+            <span></span><span></span><span></span>
+          </div>
+          <span class="code-filename">example.js — ProtectJS v2.0.0</span>
+          <span class="code-meta">ESM / CJS / globalThis.__Protect__</span>
+        </div>
+        <pre><code class="code-block"><span class="tok-cmt">/*
+ * ProtectJS enforces runtime Design-by-Contract &amp; AOP via globalThis.__Protect__
+ * or ESM/CJS imports (`import { __Protect__ } from 'protectjs'`).
+ *
+ * - Protected classes can only be instantiated using the `new` keyword.
+ * - First argument (boolean) controls whether the class may be extended via `extends`.
+ * - Properties and methods prefixed with `__` are protected from external access and enumeration.
+ */</span>
 
-      Declare protected methods and properties by adding double underscores __ to the beginning of their name.
+<span class="tok-kw">const</span> <span class="tok-cls">MyClass</span> = <span class="tok-fn">__Protect__</span>(<span class="tok-lit">true</span>, <span class="tok-kw">class</span> <span class="tok-cls">MyClass</span> {
+  <span class="tok-fn">constructor</span>() {
+    <span class="tok-cmt">// Enable __Debug__ to log a safe structural summary of protected members in the console.</span>
+    <span class="tok-kw">this</span>.__Debug__ = <span class="tok-lit">true</span>;
 
-*/</blockquote>
+    <span class="tok-cmt">// Protected property: inaccessible and invisible from outside the class context.</span>
+    <span class="tok-kw">this</span>.__secretToken = <span class="tok-str">'vault-key-2026'</span>;
 
-<i>const</i> <b>MyClass</b> = __Protect__(true, <i>class</i> <b>MyClass</b> {
-  constructor() {
+    <span class="tok-cmt">// Declare runtime parameter types, return types, and AOP lifecycle hooks in __Interface__.</span>
+    <span class="tok-kw">this</span>.__Interface__ = {
+      <span class="tok-fn">publicMethod</span>: {
+        <span class="tok-cmt">// Before Hook: runs after parameter validation; can transform named arguments.</span>
+        __before: (params) =&gt; ({ ...params, message: params.message.<span class="tok-fn">trim</span>() }),
 
-<blockquote>/*
+        <span class="tok-cmt">// After Hook: runs after __return validation to post-process the result.</span>
+        __after: (result) =&gt; result.<span class="tok-fn">toUpperCase</span>(),
 
-    __Debug__: You can enable debuging which will print out the class's protected properties and methods in the console.
+        <span class="tok-cmt">// Named parameter contracts: primitives, unions, constructors, or '*' / 'any'.</span>
+        message: <span class="tok-str">'string'</span>,
+        priority: <span class="tok-str">'number|undefined'</span>,
 
-*/</blockquote>
-    <i>this</i>.__Debug__ = true
-
-<blockquote>/*
-
-    __Interface__: Declare the class interface for method types in the constructer as an object.
-
-*/</blockquote>
-    <i>this</i>.__Interface__ = {
-
-<blockquote>/*
-      
-      Public Methods: Methods do not have to take any arguments but you still need to specify a return type. Use the method name as a property of the interface.
-
-*/</blockquote>
-      publicMethod: {
-
-<blockquote>/*
-        
-        Before Effect: This function will run before the function called and will pass along it's returned results as an argument out side of name arguments object.
-        
-*/</blockquote>
-        __before: params => {
-          <i>return</i> params
-        },
-
-<blockquote>/*
-        
-        After Effect: This function will run after the function called and will have the results of the called function as it's only argument.
-
-*/</blockquote>
-        __after: results => results,
-
-<blockquote>/*
-        
-        Parameter Type Check: the named argment's name must be the key and the value must a value JS type. You may use *, any or do not specify the named argument as a property to disable type checking.
-
-*/</blockquote>
-        string1: 'string',
-
-<blockquote>/*
-        
-        Return Type Check: This is how you specifiy the type that must be returned from the function called. Before and after effects can return any type.
-
-*/</blockquote>
-        __return: 'string'
+        <span class="tok-cmt">// Return type contract (also supports 'Promise&lt;string&gt;', Array, Date, custom classes).</span>
+        __return: <span class="tok-str">'string'</span>
       },
 
-<blockquote>/*
-      
-      Protected Methods: Protected methods can not have before or after effects.
-
-*/</blockquote>
-      __protectedMethod: {
-        __return: 'function'
-      },
-
-    }
+      <span class="tok-fn">fetchStatus</span>: {
+        __return: <span class="tok-str">'Promise&lt;string&gt;'</span>
+      }
+    };
   }
-)
-      </pre>
-      </code>
 
-      </section>
-      <section>
-      <div>
-        <h3><img src="img/footprint.png" alt="ProtectJS logo." ><small>Small Footprint</small></h3>
-        <ul>
-          <li>2.8kb minified</li>
-          <li>No importing</li>
-          <li>No dependencies</li>
-        </ul>
+  <span class="tok-fn">publicMethod</span>({ message, priority = <span class="tok-num">1</span> }) {
+    <span class="tok-kw">this</span>.<span class="tok-fn">__protectedAudit</span>(message);
+    <span class="tok-kw">return</span> <span class="tok-str">`[P${priority}] ${message}`</span>;
+  }
+
+  <span class="tok-kw">async</span> <span class="tok-fn">fetchStatus</span>() {
+    <span class="tok-kw">await</span> <span class="tok-cls">Promise</span>.<span class="tok-fn">resolve</span>();
+    <span class="tok-kw">return</span> <span class="tok-str">`Signed with ${this.__secretToken.slice(0, 5)}***`</span>;
+  }
+
+  <span class="tok-cmt">// Protected method: callable internally via `this`, blocked from external callers.</span>
+  <span class="tok-fn">__protectedAudit</span>(entry) {
+    <span class="tok-kw">return</span> <span class="tok-str">`audited:${entry}`</span>;
+  }
+});</code></pre>
       </div>
-      <div>
-        <h3><img src="img/development.png" alt="ProtectJS logo." ><small>Runtime Ready</small></h3>
-        <ul>
-          <li>An easy-to-use class decorator</li>
-          <li>No event listeners</li>
-          <li>Modern and stable</li>
-        </ul>
+    </section>
+
+    <!-- Interactive Live Playground -->
+    <section class="playground-section" id="playground" aria-labelledby="playground-heading">
+      <div class="section-header">
+        <div>
+          <span class="section-eyebrow">Interactive Sandbox</span>
+          <h2 id="playground-heading">Try ProtectJS Live</h2>
+        </div>
+        <p class="section-desc">
+          Every button below executes against a live <code>__Protect__(false, class SecureVault { ... })</code> instance running directly in your browser.
+        </p>
       </div>
-      <div>
-        <h3><img src="img/strong.png" alt="ProtectJS logo." ><small>Minimal Yet Powerful</small></h3>
-        <ul>
-          <li>Dynamic type checking</li>
-          <li>Restricted methods and properties</li>
-          <li>Custom insightful errors</li>
-        </ul>
+
+      <div class="playground-grid">
+        <div class="playground-controls">
+          <h3>1. Configure Arguments</h3>
+          <div class="control-row">
+            <label for="pg-message">
+              <code>message</code> <span class="type-pill">string</span>
+            </label>
+            <input id="pg-message" type="text" value="   Deploy release v2.0.0   " autocomplete="off">
+            <small>Leading/trailing spaces are trimmed by the <code>__before</code> hook.</small>
+          </div>
+
+          <div class="control-row">
+            <label for="pg-priority">
+              <code>priority</code> <span class="type-pill">number</span>
+            </label>
+            <input id="pg-priority" type="number" value="1" min="1" max="5">
+            <small>Validated at runtime before the method executes.</small>
+          </div>
+
+          <h3>2. Trigger Contract &amp; Security Checks</h3>
+          <div class="action-grid">
+            <button type="button" id="btn-valid-call" class="pg-btn pg-btn-success">
+              <strong>Run Valid Call</strong>
+              <span>Triggers <code>__before</code> &rarr; <code>dispatch()</code> &rarr; <code>__after</code></span>
+            </button>
+
+            <button type="button" id="btn-invalid-type" class="pg-btn pg-btn-warn">
+              <strong>Pass Invalid Argument Type</strong>
+              <span>Sends <code>number</code> where <code>string</code> is required</span>
+            </button>
+
+            <button type="button" id="btn-missing-arg" class="pg-btn pg-btn-warn">
+              <strong>Omit Required Argument</strong>
+              <span>Calls <code>dispatch({})</code> without required keys</span>
+            </button>
+
+            <button type="button" id="btn-read-secret" class="pg-btn pg-btn-danger">
+              <strong>Access <code>__secretKey</code></strong>
+              <span>Blocks external property read with <code>ReferenceError</code></span>
+            </button>
+
+            <button type="button" id="btn-call-protected" class="pg-btn pg-btn-danger">
+              <strong>Call <code>__internalAudit()</code></strong>
+              <span>Blocks external protected method invocation</span>
+            </button>
+
+            <button type="button" id="btn-test-extends" class="pg-btn pg-btn-danger">
+              <strong>Test Inheritance Lock</strong>
+              <span>Attempts <code>class Rogue extends SecureVault</code></span>
+            </button>
+
+            <button type="button" id="btn-async-promise" class="pg-btn pg-btn-info">
+              <strong>Run Async <code>Promise&lt;string&gt;</code></strong>
+              <span>Validates resolved value &amp; post-<code>await</code> <code>this.__</code></span>
+            </button>
+
+            <button type="button" id="btn-inspect-keys" class="pg-btn pg-btn-info">
+              <strong>Inspect <code>Object.keys()</code></strong>
+              <span>Verifies <code>__</code> keys are hidden from enumeration</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="playground-terminal">
+          <div class="terminal-bar">
+            <div class="terminal-title">
+              <span class="status-dot" aria-hidden="true"></span>
+              <span>Live Execution Console</span>
+            </div>
+            <button type="button" id="btn-clear-log" class="clear-btn">Clear</button>
+          </div>
+          <div id="pg-output" class="terminal-output" role="log" aria-live="polite"></div>
+        </div>
       </div>
-      </section>
-    </article>
+    </section>
+
+    <!-- Features Section -->
+    <section class="features-section" id="features" aria-labelledby="features-heading">
+      <div class="section-header">
+        <div>
+          <span class="section-eyebrow">Production Ready</span>
+          <h2 id="features-heading">Built for Modern JavaScript &amp; TypeScript</h2>
+        </div>
+      </div>
+
+      <div class="feature-grid">
+        <article class="feature-card">
+          <h3>
+            <img src="img/footprint.png" alt="">
+            <span>Ultra-Small Footprint</span>
+          </h3>
+          <ul>
+            <li>~4.2 KB gzipped minified bundle</li>
+            <li>Zero runtime dependencies</li>
+            <li>Ships ESM, CommonJS, Browser IIFE &amp; TypeScript <code>.d.ts</code></li>
+          </ul>
+        </article>
+
+        <article class="feature-card">
+          <h3>
+            <img src="img/development.png" alt="">
+            <span>Universal Runtime Ready</span>
+          </h3>
+          <ul>
+            <li>Works in Browsers, Node.js, Bun, Deno &amp; Web Workers via <code>globalThis</code></li>
+            <li>First-class <code>async</code> / <code>Promise&lt;T&gt;</code> return validation</li>
+            <li>Full support for getters, setters, static members &amp; native <code>#private</code> fields</li>
+          </ul>
+        </article>
+
+        <article class="feature-card">
+          <h3>
+            <img src="img/strong.png" alt="">
+            <span>Hardened Security &amp; AOP</span>
+          </h3>
+          <ul>
+            <li>Rich type checking: unions, optional types, built-ins &amp; <code>instanceof</code></li>
+            <li>Locks <code>extends</code>, freezes <code>__Interface__</code> &amp; blocks prototype tampering</li>
+            <li><code>__before</code> &amp; <code>__after</code> hooks with safe, non-leaking errors</li>
+          </ul>
+        </article>
+      </div>
+    </section>
   </main>
-  <footer>
-    <br>
-    <p>Current Release: 5/1/2021 | Version: 1.0.0 | Opensource and free to use under the MIT License V3</p>
-    <br>
+
+  <footer class="site-footer">
+    <p>Current Release: December 2026 &nbsp;|&nbsp; Version: 2.0.0 &nbsp;|&nbsp; Open source and free to use under the <a href="LICENSE">MIT License</a></p>
   </footer>
-  <script src="enlighterjs/enlighterjs.min.js"></script>
-	<script src="js/script.js" type="module"></script>
+
+  <script src="js/script.js" type="module"></script>
 </body>
 
 </html>
