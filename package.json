@@ -1,7 +1,7 @@
 {
   "name": "protectjs",
-  "version": "2.0.0",
-  "description": "Lightweight, zero-dependency runtime Design-by-Contract and Aspect-Oriented Programming (AOP) class wrapper for JavaScript and TypeScript.",
+  "version": "3.0.0",
+  "description": "Hyper-fast, zero-dependency runtime Design-by-Contract, Boundary Validation, Zero-Proxy Access Control, and Fine-Grained Reactive State engine for JavaScript and TypeScript.",
   "type": "module",
   "main": "./dist/protect.cjs",
   "module": "./dist/protect.esm.js",
@@ -13,6 +13,18 @@
       "import": "./dist/protect.esm.js",
       "require": "./dist/protect.cjs",
       "default": "./dist/protect.esm.js"
+    },
+    "./noop": {
+      "types": "./types/index.d.ts",
+      "import": "./dist/protect.noop.esm.js",
+      "require": "./dist/protect.noop.cjs",
+      "default": "./dist/protect.noop.esm.js"
+    },
+    "./boundary": {
+      "types": "./types/index.d.ts",
+      "import": "./dist/protect.boundary.esm.js",
+      "require": "./dist/protect.boundary.cjs",
+      "default": "./dist/protect.boundary.esm.js"
     }
   },
   "files": [
@@ -25,24 +37,25 @@
     "CHANGELOG.md",
     "LICENSE"
   ],
-  "sideEffects": true,
+  "sideEffects": false,
   "scripts": {
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/*.test.mjs && node tests/cjs.test.cjs",
+    "bench": "node benchmarks/bench.mjs",
     "verify": "npm run build && npm run typecheck && npm test"
   },
   "keywords": [
     "protectjs",
     "design-by-contract",
     "aop",
-    "aspect-oriented",
-    "proxy",
+    "boundary-validation",
+    "zero-proxy",
+    "signals",
+    "reactive-store",
     "runtime-types",
-    "type-checking",
     "access-control",
     "protected",
-    "class-decorator",
     "zero-dependency"
   ],
   "author": "Earl Alexander <https://github.com/earlalex>",

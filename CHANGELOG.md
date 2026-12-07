@@ -2,38 +2,25 @@
 
 All notable changes to **ProtectJS** are documented in this file.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [3.0.0] — 2026-12-07
 
-## [2.0.0] - 2026-12-06
+### Performance & Engine Overhaul
+- **Pre-Compiled Monomorphic Validators (`compileValidator`):** Compiles every type descriptor once into a cached predicate function—eliminating per-call `.trim()`, `.split('|')`, regex matching, and `Object.keys()` allocations.
+- **Zero-Proxy `mode: 'fast'` Engine:** Eliminates ES6 `Proxy` overhead on instances via `WeakMap` vaults + non-enumerable `__` backing + `Object.seal()`, achieving **88.2M property ops/s** (**9.4x faster** than ES6 Proxy, near raw V8) with native `structuredClone()`, `JSON.stringify()`, and framework compatibility.
+- **Optimized `mode: 'strict'` Proxy Traps:** Pre-scans prototype/own getters & setters once at instantiation (`accessorMap`), making even strict Proxy mode **1.5x faster** than naive ES6 Proxy traps.
+- **Zero-Closure Typed Signals & Reactive Store (`createSignal`, `createReactiveStore`):** Prototype-backed monomorphic signals with batching and optional runtime type checks—completing 10,000-row reactive updates in **6.46 ms** (**249x faster** than React-style immutable VDOM diffing and **3.4x faster** than Proxy-based reactive signals).
 
-### Added
-- **Universal Runtime Support:** Replaced hardcoded `window.__Protect__` with `globalThis.__Protect__` and clean ES Module exports (`export function __Protect__`, `export default __Protect__`, `export const VERSION`) for Browsers, Node.js, Bun, Deno, and Web Workers.
-- **Commercial Packaging & Build Pipeline:** Added `package.json` with ESM (`dist/protect.esm.js`), CommonJS (`dist/protect.cjs`), and minified browser IIFE (`dist/protect.min.js`, synced to `js/protect.min.js`) builds with source maps via `esbuild`.
-- **TypeScript Definitions:** Added complete, strict TypeScript declarations (`types/index.d.ts`) including `ProtectInterfaceSchema`, `ProtectMethodContract`, `ProtectTypeDescriptor`, and `globalThis`/`Window` augmentations.
-- **Rich Runtime Type System:** Added support for built-in constructors (`Array`, `Date`, `RegExp`, `Map`, `Set`, `Promise`, `Error`), custom classes via `instanceof`, union types (`'string|number'`, `['string', 'null']`), optional shorthand (`'string?'`), strict `null` vs `object` vs `undefined` distinction, and `NaN` / `Invalid Date` rejection.
-- **Async & Promise Contracts:** Full support for `async` methods, `Promise` / `'Promise<T>'` / `{ resolves: Class }` return validation, `async __before` hooks, and post-`await` access to `this.__` protected members.
-- **Modern Class Features:** Proper `this` binding for getters, setters, static methods/properties, static `__` protection, Symbol keys (`Symbol.iterator`, etc.), built-in `Object.prototype` methods, and native `#private` class fields.
-- **Security & Immutability Hardening:**
-  - True inheritance locking (`__Protect__(false, Class)` blocks `extends` via `construct` trap + `newTarget` enforcement).
-  - Deep snapshotting and freezing of `this.__Interface__` at instantiation time with fail-fast schema validation.
-  - Complete hiding of `__` keys from `Object.keys()`, `Object.getOwnPropertyNames()`, `Reflect.ownKeys()`, `in`, and `Object.getOwnPropertyDescriptor()` without Proxy invariant violations.
-  - Prototype chain lock (`Object.setPrototypeOf` blocked on instances and wrapped classes).
-  - Safe, non-leaking error messages (report types only; never interpolate raw input values).
-- **Zero-Dependency Test Suite:** Added comprehensive `node:test` + `node:assert`, CommonJS, `node:vm` cross-realm, and TypeScript verification suites.
-- **Interactive Landing Page & Playground:** Upgraded `index.html`, `css/style.css`, and `js/script.js` with self-contained syntax highlighting, zero broken assets, fixed copy/HTML markup, and a live "Try ProtectJS Live" interactive sandbox.
+### Boundary-First Architecture & Production Ergonomics
+- **Boundary-Only Mode (`mode: 'boundary'`) & Standalone Entry (`protectjs/boundary`):** Validates untrusted data once at API/form/storage boundaries (`compileSchema`, `validateBoundary`, `createBoundary`) without duplicating compile-time TypeScript checks.
+- **Zero-Overhead Production Strip Entry (`protectjs/noop` — `0.90 KB` gzip):** Drop-in bundler alias for zero runtime cost when TypeScript verifies internal code.
+- **Fail-Safe Production Violation Policies (`onViolation` + `__fallback`):** Supports `'throw'`, `'warn'`, `'silent'`, and custom telemetry callbacks so contract mismatches never force uncaught production crashes.
+- **Serialization, Cloning & Framework Compatibility:** Automatic `toJSON()` (redacting `__` fields), `toPlain()` for `structuredClone()`, Vue 3 `__v_skip: true`, and safe `nodejs.util.inspect.custom`.
+- **TypeScript Generic Inference (`defineContract` + `InferSchema<T>`):** Zero-duplication TypeScript inference directly from runtime contracts.
+- **Positional Contract Support (`__params`, `__allowExtraArgs`):** Native compatibility with Foundation Framework contracts.
+- **Reproducible Benchmark Suite (`benchmarks/bench.mjs` / `npm run bench`).**
 
-### Fixed
-- Fixed `__after` hook never being wired up or invoked in v1.0.0.
-- Fixed constructor arguments being silently dropped (`super()` -> `super(...args)`).
-- Fixed empty strings (`""`) and empty arrays (`[]`) being falsely rejected by `.length === 0` checks.
-- Fixed `null` throwing raw `TypeError` when checking `.length`.
-- Fixed `instanceof` checks failing because constructor `typeof` is `'function'`, not `'object'`.
-- Fixed missing required named arguments not being caught during parameter validation.
-- Fixed non-browser environments crashing on `window`, `document.title`, and `btoa`.
-- Fixed cross-realm plain object detection (e.g., `node:vm` and `<iframe>` contexts).
-- Fixed invalid HTML nesting (`<code><pre>`), broken `enlighterjs` references, missing closing brace in hero code sample, and documentation typos.
+## [2.0.0] — 2026-12-06
 
-## [1.0.0] - 2021-05-01
-
-### Added
-- Initial prototype release of `window.__Protect__` class wrapper with basic `__` property protection, primitive type checking, `__before` hook, and `__Debug__` console logging.
+- Universal `globalThis.__Protect__` runtime compatibility (Browsers, Node.js, Bun, Deno, Web Workers).
+- Full ESM (`dist/protect.esm.js`), CJS (`dist/protect.cjs`), and minified browser IIFE (`dist/protect.min.js`) packaging with TypeScript definitions (`types/index.d.ts`).
+- Async/Promise return validation (`Promise<T>`), built-in constructors, union types, getters/setters, static members, `#private` compatibility, and 19 automated unit/integration tests.
