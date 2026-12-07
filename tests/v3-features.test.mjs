@@ -19,8 +19,10 @@ import noopProtect, {
 } from '../src/noop.js';
 import {
   validateBoundary as boundaryEntryValidate,
-  createSignal as boundaryEntrySignal,
 } from '../src/boundary.js';
+import {
+  createSignal as signalsEntrySignal,
+} from '../src/signals.js';
 
 describe('ProtectJS v3.0 — Zero-Proxy Fast Mode, Boundary Mode & Production Strip Mode', () => {
   it('runs in zero-Proxy `fast` mode with native structuredClone, JSON.stringify, sealed properties, and compiled contracts', () => {
@@ -104,7 +106,7 @@ describe('ProtectJS v3.0 — Zero-Proxy Fast Mode, Boundary Mode & Production St
     class Rogue extends Stripped {}
     assert.throws(() => new Rogue(1), TypeError);
 
-    assert.equal(NOOP_VERSION, '3.0.0-noop');
+    assert.equal(NOOP_VERSION, '3.1.0-noop');
     const NoopClass = noopProtect(false, class Plain { constructor(x) { this.x = x; } });
     assert.equal(new NoopClass(9).x, 9);
     assert.deepEqual(noopValidate({ a: 'number' }, { a: 'anything' }), { ok: true, data: { a: 'anything' } });
@@ -168,10 +170,10 @@ describe('ProtectJS v3.0 — Boundary Validation (`compileSchema`, `validateBoun
     assert.equal(telemetry.length, 1);
     assert.equal(telemetry[0].kind, 'boundary');
 
-    // Verify standalone boundary entry works identically
+    // Verify standalone boundary & signals subpaths work cleanly
     const r = boundaryEntryValidate({ ok: 'boolean' }, { ok: true });
     assert.equal(r.ok, true);
-    const bs = boundaryEntrySignal(10, 'number');
+    const bs = signalsEntrySignal(10, 'number');
     assert.equal(bs.get(), 10);
   });
 });

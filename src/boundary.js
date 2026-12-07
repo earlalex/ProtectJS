@@ -1,10 +1,8 @@
 /**
- * ProtectJS v3.0.0 — Lightweight Boundary-Only Entry (`protectjs/boundary`)
+ * ProtectJS v3.1.0 — Pure Boundary Validation Entry (`protectjs/boundary`)
  *
- * For TypeScript & modern JS apps following "Validate at the boundaries":
- * Zero class wrappers, zero Proxies — just ultra-fast pre-compiled boundary
- * validation (`compileValidator`, `compileSchema`, `validateBoundary`, `createBoundary`)
- * and Zero-Proxy reactive signals (`createSignal`, `createReactiveStore`).
+ * Strictly schema & edge validation ONLY — zero class wrappers, zero Proxies,
+ * and zero reactive signal/store code for minimal bundle footprint.
  *
  * @license MIT
  */
@@ -13,14 +11,28 @@ export {
   VERSION,
   configureProtect,
   getProtectConfig,
-  defineContract,
   describeValueType,
+  toPlain,
+} from './shared.js';
+
+export {
+  defineContract,
   isValidTypeDescriptor,
   compileValidator,
   compileSchema,
   validateBoundary,
   createBoundary,
-  createSignal,
-  createReactiveStore,
-  toPlain,
-} from './core.js';
+  literal,
+  oneOf,
+  arrayOf,
+  optional,
+  nullable,
+  discriminatedUnion,
+  lazy,
+  refine,
+  pattern,
+  range,
+  minLength,
+  maxLength,
+  email,
+} from './validators.js';

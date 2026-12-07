@@ -1,14 +1,14 @@
 /**
- * ProtectJS v3.0.0 — Zero-Overhead Production Strip Entry (`protectjs/noop`)
+ * ProtectJS v3.1.0 — Zero-Overhead Production Strip Entry (`protectjs/noop`)
  *
  * Alias `protectjs` -> `protectjs/noop` in production builds when TypeScript / JSDoc
- * already verifies internal contracts at compile time. Compiles down to < 200 bytes gzipped
- * with ZERO Proxy or wrapper overhead!
+ * already verifies internal contracts at compile time (~1 KB gzip with ZERO Proxy
+ * or class-wrapper overhead).
  *
  * @license MIT
  */
 
-export const VERSION = '3.0.0-noop';
+export const VERSION = '3.1.0-noop';
 
 export function __Protect__(_allowExtend, BaseClass) {
   return BaseClass;
@@ -26,6 +26,14 @@ export function defineContract(schema) {
   return schema;
 }
 
+export function isValidTypeDescriptor() {
+  return true;
+}
+
+export function describeValueType(value) {
+  return value === null ? 'null' : typeof value;
+}
+
 export function compileValidator() {
   return () => true;
 }
@@ -41,6 +49,20 @@ export function validateBoundary(_schema, data) {
 export function createBoundary(_schema, handler) {
   return handler;
 }
+
+export const literal = (v) => v;
+export const oneOf = (v) => v;
+export const arrayOf = (v) => v;
+export const optional = (v) => v;
+export const nullable = (v) => v;
+export const discriminatedUnion = (_k, v) => v;
+export const lazy = (fn) => fn;
+export const refine = (base) => base;
+export const pattern = () => 'string';
+export const range = () => 'number';
+export const minLength = () => 'string';
+export const maxLength = () => 'string';
+export const email = () => 'string';
 
 export function toPlain(instance) {
   return instance && typeof instance === 'object' ? { ...instance } : instance;
@@ -71,6 +93,19 @@ export function createSignal(initialValue) {
       };
     },
     toJSON: () => v,
+  };
+}
+
+export function createComputed(deps, computeFn) {
+  const sig = createSignal(computeFn());
+  const unsubs = deps.map((d) => d.subscribe(() => sig.set(computeFn())));
+  return {
+    get: () => sig.get(),
+    peek: () => sig.peek(),
+    get version() { return sig.version; },
+    subscribe: (fn) => sig.subscribe(fn),
+    dispose: () => unsubs.forEach((u) => u()),
+    toJSON: () => sig.peek(),
   };
 }
 
@@ -107,6 +142,7 @@ __Protect__.defineContract = defineContract;
 __Protect__.validate = validateBoundary;
 __Protect__.boundary = createBoundary;
 __Protect__.signal = createSignal;
+__Protect__.computed = createComputed;
 __Protect__.store = createReactiveStore;
 __Protect__.toPlain = toPlain;
 

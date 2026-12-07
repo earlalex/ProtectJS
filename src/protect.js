@@ -1,31 +1,66 @@
+/**
+ * ProtectJS v3.1.0 — Full Runtime Engine
+ * Design-by-Contract Class Protection + Composable Boundary Validation + Zero-Proxy Signals.
+ *
+ * - 4 runtime modes: 'strict' (full Proxy), 'fast' (Zero-Proxy public slots + real WeakMap `__` guards),
+ *   'boundary' (edge `__boundary: true` contracts only), and 'off' (native stripped class).
+ * - Multi-level protected inheritance (`__Protect__(..., class Child extends Parent {})`) with
+ *   deferred single-pass finalization, automatic parent `__Interface__` merging, and zero double-Proxies.
+ * - Pre-compiled monomorphic validators, composable combinators, and fail-safe `onViolation` policies.
+ * - Security model: in-process architectural encapsulation & boundary validation (not server-side auth).
+ *
+ * @license MIT
+ */
+
 import {
   VERSION,
+  RESERVED_INTERFACE_KEYS,
+  OBJECT_PROTO_KEYS,
+  INSPECT_SYMBOL,
+  RAW_TARGET_SYMBOL,
+  PROTECT_WRAPPER_SYMBOL,
+  PROTECTED_VAULT,
+  GLOBAL_CONFIG,
   configureProtect,
   getProtectConfig,
-  defineContract,
+  isProtectedKey,
+  isPlainObject,
+  isPromiseLike,
+  isAsyncFunction,
   describeValueType,
+  handleViolation,
+  toPlain,
+} from './shared.js';
+
+import {
+  defineContract,
   isValidTypeDescriptor,
   compileValidator,
   compileSchema,
   validateBoundary,
   createBoundary,
-  createSignal,
-  createReactiveStore,
-  toPlain,
-  GLOBAL_CONFIG,
-  RESERVED_INTERFACE_KEYS,
-  OBJECT_PROTO_KEYS,
-  INSPECT_SYMBOL,
-  RAW_TARGET_SYMBOL,
-  PROTECTED_VAULT,
-  isProtectedKey,
-  isPlainObject,
-  isPromiseLike,
-  isAsyncFunction,
   formatDescriptor,
   parsePromiseInnerDescriptor,
-  handleViolation
-} from './core.js';
+  literal,
+  oneOf,
+  arrayOf,
+  optional,
+  nullable,
+  discriminatedUnion,
+  lazy,
+  refine,
+  pattern,
+  range,
+  minLength,
+  maxLength,
+  email,
+} from './validators.js';
+
+import {
+  createSignal,
+  createComputed,
+  createReactiveStore,
+} from './signals.js';
 
 export {
   VERSION,
@@ -38,14 +73,27 @@ export {
   compileSchema,
   validateBoundary,
   createBoundary,
+  literal,
+  oneOf,
+  arrayOf,
+  optional,
+  nullable,
+  discriminatedUnion,
+  lazy,
+  refine,
+  pattern,
+  range,
+  minLength,
+  maxLength,
+  email,
   createSignal,
+  createComputed,
   createReactiveStore,
-  toPlain
+  toPlain,
 };
 
-// ============================================================================
-// CLASS PROTECTION ENGINE (PRE-COMPILED CONTRACTS + STRICT / FAST / BOUNDARY / OFF)
-// ============================================================================
+const INHERITED_INTERFACE_SYMBOL = Symbol.for('protectjs.inheritedInterface');
+const PROTECT_WRAPPERS = new WeakSet();
 
 function getPropertyDescriptor(obj, prop) {
   let current = obj;
@@ -57,6 +105,19 @@ function getPropertyDescriptor(obj, prop) {
   return undefined;
 }
 
+function mergeInheritedInterface(rawTarget) {
+  const inherited = rawTarget[INHERITED_INTERFACE_SYMBOL];
+  const own = rawTarget.__Interface__;
+  if (inherited && isPlainObject(inherited)) {
+    delete rawTarget[INHERITED_INTERFACE_SYMBOL];
+    if (own === undefined) return inherited;
+    if (isPlainObject(own)) {
+      return { ...inherited, ...own };
+    }
+  }
+  return own;
+}
+
 function freezeInterfaceSchema(rawInterface, className) {
   if (rawInterface === undefined) return null;
   if (!isPlainObject(rawInterface)) {
@@ -66,7 +127,7 @@ function freezeInterfaceSchema(rawInterface, className) {
   const frozen = Object.create(null);
 
   for (const [memberName, memberSpec] of Object.entries(rawInterface)) {
-    if (isPlainObject(memberSpec)) {
+    if (isPlainObject(memberSpec) && !('promise' in memberSpec) && !('resolves' in memberSpec) && typeof memberSpec.test !== 'function' && !isValidTypeDescriptor(memberSpec)) {
       const clonedSpec = Object.create(null);
       for (const [key, val] of Object.entries(memberSpec)) {
         if (key === '__before' || key === '__after') {
@@ -174,7 +235,6 @@ function compileMethodContract(className, methodName, spec, method, violationPol
   const expectsWildcard = returnDescriptor === '*' || returnDescriptor === 'any';
   const methodIsAsync = isAsyncFunction(method);
 
-  // Compile parameter plan
   let paramNames = null;
   let paramChecks = null;
   let paramLabels = null;
@@ -297,7 +357,7 @@ function compileMethodContract(className, methodName, spec, method, violationPol
   }
 
   function finalizeReturnFast(rawTarget, result, callParam0) {
-    if ((methodIsAsync || isPromiseLike(result)) && isPromiseLike(result)) {
+    if (isPromiseLike(result)) {
       if (hasReturnContract) {
         if (promiseInnerCheck !== null) {
           return result.then((resolved) => {
@@ -378,7 +438,7 @@ function compileMethodContract(className, methodName, spec, method, violationPol
       }
       const result = method.apply(rawTarget, args);
       if (hasReturnContract) {
-        if (isPromiseLike(result)) {
+        if (result !== null && (typeof result === 'object' || typeof result === 'function') && typeof result.then === 'function') {
           return finalizeReturnFast(rawTarget, result, args[0]);
         }
         if (!returnCheck(result)) {
@@ -457,7 +517,7 @@ function compileMethodContract(className, methodName, spec, method, violationPol
  * @template {new (...args: any[]) => any} T
  * @param {boolean} allowExtend - Whether the wrapped class may be subclassed via `extends`.
  * @param {T} BaseClass - The ES6 class constructor to protect.
- * @param {Object} [options] - Optional v3.0 performance & error policy config (`mode`, `onViolation`).
+ * @param {Object} [options] - Optional runtime config (`mode`, `onViolation`).
  * @returns {T} The protected class constructor.
  */
 export function __Protect__(allowExtend = false, BaseClass, options = {}) {
@@ -489,37 +549,98 @@ export function __Protect__(allowExtend = false, BaseClass, options = {}) {
       }
     }
     Object.defineProperty(LockedFastClass, 'name', { value: className, configurable: true });
+    PROTECT_WRAPPERS.add(LockedFastClass);
     return LockedFastClass;
   }
 
-  // MODE 'fast' or 'boundary': ZERO-PROXY ENGINE (100% Native V8 Property Speed, structuredClone & Vue/Solid safe!)
+  // MODE 'fast' or 'boundary': ZERO-PROXY PUBLIC SLOTS + REAL WEAKMAP `__` ACCESS GUARDS
   if (mode === 'fast' || mode === 'boundary') {
     class FastProtectedClass extends BaseClass {
       constructor(...args) {
-        if (!allowExtend && new.target !== FastProtectedClass) {
+        const nt = new.target;
+        if (!allowExtend && nt !== FastProtectedClass) {
           throw new TypeError(`[ProtectJS] Class "${className}" is locked and cannot be extended.`);
         }
         super(...args);
 
         const rawTarget = this;
-        const interfaceSpec = freezeInterfaceSchema(rawTarget.__Interface__, className);
-        const debugEnabled = rawTarget.__Debug__ === true;
 
-        // Move `__`-prefixed own properties into non-enumerable hidden backing + WeakMap vault
-        // so Object.keys(), JSON.stringify(), structuredClone(), and Vue/Solid ignore them at 0 Proxy cost!
-        const vault = Object.create(null);
-        const ownNames = Object.getOwnPropertyNames(rawTarget);
-        for (let i = 0; i < ownNames.length; i++) {
-          const k = ownNames[i];
-          if (isProtectedKey(k)) {
-            vault[k] = rawTarget[k];
-            Object.defineProperty(rawTarget, k, {
-              value: k === '__Interface__' && interfaceSpec !== null ? interfaceSpec : rawTarget[k],
-              writable: k !== '__Interface__',
+        // Multi-level protected subclassing: defer finalization ONLY when `new.target`
+        // itself is a ProtectJS wrapper constructor (immune to static prototype inheritance).
+        if (nt !== FastProtectedClass && PROTECT_WRAPPERS.has(nt)) {
+          const merged = mergeInheritedInterface(rawTarget);
+          if (merged && isPlainObject(merged)) {
+            Object.defineProperty(rawTarget, INHERITED_INTERFACE_SYMBOL, {
+              value: merged,
+              writable: true,
               enumerable: false,
               configurable: true,
             });
           }
+          return rawTarget;
+        }
+
+        const mergedInterface = mergeInheritedInterface(rawTarget);
+        const interfaceSpec = freezeInterfaceSchema(mergedInterface, className);
+        const debugEnabled = rawTarget.__Debug__ === true;
+        const vault = Object.create(null);
+        let internalDepth = 0;
+
+        const runInternal = (fn, callArgs) => {
+          internalDepth++;
+          try {
+            const res = fn.apply(rawTarget, callArgs);
+            if (res !== null && (typeof res === 'object' || typeof res === 'function') && typeof res.then === 'function') {
+              let released = false;
+              const release = () => {
+                if (!released) {
+                  released = true;
+                  internalDepth--;
+                }
+              };
+              res.then(release, release);
+              return res;
+            }
+            internalDepth--;
+            return res;
+          } catch (err) {
+            internalDepth--;
+            throw err;
+          }
+        };
+
+        // 1. Move all own `__`-prefixed properties into the WeakMap vault backed by guarded
+        //    non-enumerable accessors (blocks external reads & overwrites while public slots stay raw V8!).
+        const ownNames = Object.getOwnPropertyNames(rawTarget);
+        for (let i = 0; i < ownNames.length; i++) {
+          const k = ownNames[i];
+          if (!isProtectedKey(k)) continue;
+          const isInterfaceKey = k === '__Interface__';
+          vault[k] = isInterfaceKey && interfaceSpec !== null ? interfaceSpec : rawTarget[k];
+          Object.defineProperty(rawTarget, k, {
+            enumerable: false,
+            configurable: true,
+            get() {
+              if (internalDepth === 0) {
+                const err = new ReferenceError(
+                  `[ProtectJS] Protected property or method "${k}" on "${className}" cannot be accessed from outside its class execution context.`
+                );
+                return handleViolation(err, violationPolicy, { kind: 'access', className, prop: k }).fallback;
+              }
+              return vault[k];
+            },
+            set(nextVal) {
+              if (internalDepth === 0) {
+                const err = new ReferenceError(
+                  `[ProtectJS] Protected property or method "${k}" on "${className}" cannot be modified from outside its class execution context.`
+                );
+                handleViolation(err, violationPolicy, { kind: 'mutation', className, prop: k });
+                return;
+              }
+              if (isInterfaceKey) return;
+              vault[k] = nextVal;
+            },
+          });
         }
         PROTECTED_VAULT.set(rawTarget, vault);
 
@@ -534,28 +655,147 @@ export function __Protect__(allowExtend = false, BaseClass, options = {}) {
           });
         }
 
-        // Attach pre-compiled method contracts directly onto the instance (NO Proxy!)
-        if (interfaceSpec !== null) {
-          for (const prop of Object.keys(interfaceSpec)) {
-            const spec = interfaceSpec[prop];
-            if (!isPlainObject(spec)) continue;
-            // In 'boundary' mode, skip internal methods not explicitly tagged `__boundary: true`
-            if (mode === 'boundary' && spec.__boundary !== true) continue;
+        // 2. Scan prototype chain once: guard `__` methods, wrap public methods with internal context
+        //    + pre-compiled contracts, and guard/validate public getters & setters.
+        const handledProps = new Set();
+        let proto = Object.getPrototypeOf(rawTarget);
+        while (proto && proto !== Object.prototype) {
+          const names = Object.getOwnPropertyNames(proto);
+          for (let i = 0; i < names.length; i++) {
+            const prop = names[i];
+            if (prop === 'constructor' || handledProps.has(prop)) continue;
+            handledProps.add(prop);
 
-            const desc = getPropertyDescriptor(rawTarget, prop);
-            if (desc && typeof desc.value === 'function') {
-              const compiled = compileMethodContract(className, prop, spec, desc.value, violationPolicy);
+            const desc = Object.getOwnPropertyDescriptor(proto, prop);
+            if (!desc) continue;
+
+            // Protected `__` prototype method: block external invocation
+            if (isProtectedKey(prop)) {
+              if (typeof desc.value === 'function') {
+                const origMethod = desc.value;
+                Object.defineProperty(rawTarget, prop, {
+                  enumerable: false,
+                  configurable: true,
+                  writable: false,
+                  value: function (...callArgs) {
+                    if (internalDepth === 0) {
+                      const err = new ReferenceError(
+                        `[ProtectJS] Protected property or method "${prop}" on "${className}" cannot be accessed from outside its class execution context.`
+                      );
+                      return handleViolation(err, violationPolicy, { kind: 'access', className, prop }).fallback;
+                    }
+                    return origMethod.apply(rawTarget, callArgs);
+                  },
+                });
+              }
+              continue;
+            }
+
+            // Public getter / setter accessor
+            if (typeof desc.get === 'function' || typeof desc.set === 'function') {
+              const memberSpec = interfaceSpec && prop in interfaceSpec ? interfaceSpec[prop] : null;
+              const enforceContract =
+                memberSpec !== null &&
+                (mode === 'fast' || (isPlainObject(memberSpec) && memberSpec.__boundary === true));
+
+              const getExpected = enforceContract
+                ? isPlainObject(memberSpec) && !('promise' in memberSpec) && !('resolves' in memberSpec) && typeof memberSpec.test !== 'function' && !isValidTypeDescriptor(memberSpec)
+                  ? memberSpec.__return
+                  : memberSpec
+                : undefined;
+              const setExpected = enforceContract
+                ? isPlainObject(memberSpec) && !('promise' in memberSpec) && !('resolves' in memberSpec) && typeof memberSpec.test !== 'function' && !isValidTypeDescriptor(memberSpec)
+                  ? memberSpec.value ?? memberSpec.__return
+                  : memberSpec
+                : undefined;
+
+              const getCheck = getExpected !== undefined ? compileValidator(getExpected) : null;
+              const getLabel = getExpected !== undefined ? formatDescriptor(getExpected) : null;
+              const setCheck = setExpected !== undefined ? compileValidator(setExpected) : null;
+              const setLabel = setExpected !== undefined ? formatDescriptor(setExpected) : null;
+              const origGet = desc.get;
+              const origSet = desc.set;
+
               Object.defineProperty(rawTarget, prop, {
-                value: function (...callArgs) {
-                  return compiled(rawTarget, callArgs);
-                },
-                writable: false,
-                enumerable: false,
-                configurable: false,
+                enumerable: desc.enumerable,
+                configurable: true,
+                get: origGet
+                  ? function () {
+                      const val = runInternal(origGet, []);
+                      if (getCheck && !getCheck(val)) {
+                        const err = new TypeError(
+                          `[ProtectJS] ${className} getter "${prop}" must return type "${getLabel}", received "${describeValueType(val)}".`
+                        );
+                        return handleViolation(err, violationPolicy, { kind: 'getter', className, prop }).fallback;
+                      }
+                      return val;
+                    }
+                  : undefined,
+                set: origSet
+                  ? function (val) {
+                      if (setCheck && !setCheck(val)) {
+                        const err = new TypeError(
+                          `[ProtectJS] ${className} setter "${prop}" expects type "${setLabel}", received "${describeValueType(val)}".`
+                        );
+                        handleViolation(err, violationPolicy, { kind: 'setter', className, prop });
+                        return;
+                      }
+                      runInternal(origSet, [val]);
+                    }
+                  : function () {
+                      const err = new TypeError(
+                        `[ProtectJS] Cannot assign to read-only property "${prop}" on "${className}".`
+                      );
+                      handleViolation(err, violationPolicy, { kind: 'readonly', className, prop });
+                    },
               });
+              continue;
+            }
+
+            // Public method
+            if (typeof desc.value === 'function') {
+              const origMethod = desc.value;
+              const spec =
+                interfaceSpec &&
+                prop in interfaceSpec &&
+                isPlainObject(interfaceSpec[prop]) &&
+                !isValidTypeDescriptor(interfaceSpec[prop])
+                  ? interfaceSpec[prop]
+                  : null;
+              const shouldValidate = spec !== null && (mode === 'fast' || spec.__boundary === true);
+
+              if (shouldValidate) {
+                const compiled = compileMethodContract(className, prop, spec, origMethod, violationPolicy);
+                Object.defineProperty(rawTarget, prop, {
+                  value: function (...callArgs) {
+                    return runInternal(() => compiled(rawTarget, callArgs), []);
+                  },
+                  writable: false,
+                  enumerable: false,
+                  configurable: false,
+                });
+              } else {
+                Object.defineProperty(rawTarget, prop, {
+                  value: function (...callArgs) {
+                    return runInternal(origMethod, callArgs);
+                  },
+                  writable: false,
+                  enumerable: false,
+                  configurable: false,
+                });
+              }
             }
           }
+          proto = Object.getPrototypeOf(proto);
         }
+
+        // Vue 3 reactivity opt-out flag (non-enumerable, zero cost)
+        Object.defineProperty(rawTarget, '__v_skip', {
+          value: true,
+          writable: false,
+          enumerable: false,
+          configurable: false,
+        });
 
         // Ensure clean toJSON() serialization if class didn't define one
         if (typeof rawTarget.toJSON !== 'function') {
@@ -577,16 +817,35 @@ export function __Protect__(allowExtend = false, BaseClass, options = {}) {
     }
 
     Object.defineProperty(FastProtectedClass, 'name', { value: className, configurable: true });
+    PROTECT_WRAPPERS.add(FastProtectedClass);
     return FastProtectedClass;
   }
 
-  // MODE 'strict' (Default — 100% v2.0.0 backward-compatible + Pre-Compiled Validators + Framework/Serialization Safe)
+  // MODE 'strict' (Default — Full Proxy + Pre-Compiled Validators + Multi-Level Inheritance Safe)
   class ProtectedClass extends BaseClass {
     constructor(...args) {
       super(...args);
 
       const rawTarget = this;
-      const interfaceSpec = freezeInterfaceSchema(rawTarget.__Interface__, className);
+      const nt = new.target;
+
+      // Multi-level protected subclassing: defer finalization ONLY when `new.target`
+      // itself is an outer __Protect__ wrapper (immune to static prototype inheritance).
+      if (nt !== ProtectedClass && nt !== ProxiedClass && PROTECT_WRAPPERS.has(nt)) {
+        const merged = mergeInheritedInterface(rawTarget);
+        if (merged && isPlainObject(merged)) {
+          Object.defineProperty(rawTarget, INHERITED_INTERFACE_SYMBOL, {
+            value: merged,
+            writable: true,
+            enumerable: false,
+            configurable: true,
+          });
+        }
+        return rawTarget;
+      }
+
+      const mergedInterface = mergeInheritedInterface(rawTarget);
+      const interfaceSpec = freezeInterfaceSchema(mergedInterface, className);
       const debugEnabled = rawTarget.__Debug__ === true;
       const protectedMeta = collectProtectedMetadata(rawTarget, BaseClass);
 
@@ -608,19 +867,20 @@ export function __Protect__(allowExtend = false, BaseClass, options = {}) {
         });
       }
 
-      // Pre-compile all getter/setter validators & cache descriptors for fast O(1) lookup
+      // Pre-compile all getter/setter validators once
       const getterChecks = interfaceSpec ? new Map() : null;
       const setterChecks = interfaceSpec ? new Map() : null;
       if (interfaceSpec) {
         for (const [k, memberSpec] of Object.entries(interfaceSpec)) {
-          const getExpected = isPlainObject(memberSpec) ? memberSpec.__return : memberSpec;
+          const isContractObj = isPlainObject(memberSpec) && !isValidTypeDescriptor(memberSpec);
+          const getExpected = isContractObj ? memberSpec.__return : memberSpec;
           if (getExpected !== undefined) {
             getterChecks.set(k, {
               check: compileValidator(getExpected),
               label: formatDescriptor(getExpected),
             });
           }
-          const setExpected = isPlainObject(memberSpec)
+          const setExpected = isContractObj
             ? memberSpec.value ?? memberSpec.__return
             : memberSpec;
           if (setExpected !== undefined) {
@@ -634,8 +894,7 @@ export function __Protect__(allowExtend = false, BaseClass, options = {}) {
 
       const methodWrapperCache = new Map();
 
-      // Pre-scan prototype + own accessors (getters/setters) ONCE at instantiation so normal
-      // data property reads/writes never call Object.getOwnPropertyDescriptor on the hot path!
+      // Pre-scan prototype + own accessors ONCE at instantiation
       let accessorMap = null;
       const collectAccessors = (obj) => {
         let cur = obj;
@@ -660,9 +919,13 @@ export function __Protect__(allowExtend = false, BaseClass, options = {}) {
         const existing = methodWrapperCache.get(prop);
         if (existing) return existing;
 
-        const spec = interfaceSpec && isPlainObject(interfaceSpec[prop])
-          ? interfaceSpec[prop]
-          : null;
+        const spec =
+          interfaceSpec &&
+          prop in interfaceSpec &&
+          isPlainObject(interfaceSpec[prop]) &&
+          !isValidTypeDescriptor(interfaceSpec[prop])
+            ? interfaceSpec[prop]
+            : null;
 
         let wrapped;
         if (!spec) {
@@ -697,7 +960,6 @@ export function __Protect__(allowExtend = false, BaseClass, options = {}) {
           }
 
           if (prop.charCodeAt(0) === 95 && prop.charCodeAt(1) === 95) {
-            // Vue 3 reactivity opt-out so Vue never double-proxies a ProtectJS instance
             if (prop === '__v_skip') return true;
             const err = new ReferenceError(
               `[ProtectJS] Protected property or method "${prop}" on "${className}" cannot be accessed from outside its class execution context.`
@@ -882,6 +1144,7 @@ export function __Protect__(allowExtend = false, BaseClass, options = {}) {
     value: className,
     configurable: true,
   });
+  PROTECT_WRAPPERS.add(ProtectedClass);
 
   const ProxiedClass = new Proxy(ProtectedClass, {
     apply() {
@@ -971,10 +1234,11 @@ export function __Protect__(allowExtend = false, BaseClass, options = {}) {
     },
   });
 
+  PROTECT_WRAPPERS.add(ProxiedClass);
   return ProxiedClass;
 }
 
-// Attach v3 convenience utilities directly on __Protect__ for script-tag & namespace ergonomics
+// Attach v3.1 convenience utilities directly on __Protect__
 __Protect__.VERSION = VERSION;
 __Protect__.configure = configureProtect;
 __Protect__.getConfig = getProtectConfig;
@@ -983,7 +1247,21 @@ __Protect__.compileValidator = compileValidator;
 __Protect__.compileSchema = compileSchema;
 __Protect__.validate = validateBoundary;
 __Protect__.boundary = createBoundary;
+__Protect__.literal = literal;
+__Protect__.oneOf = oneOf;
+__Protect__.arrayOf = arrayOf;
+__Protect__.optional = optional;
+__Protect__.nullable = nullable;
+__Protect__.discriminatedUnion = discriminatedUnion;
+__Protect__.lazy = lazy;
+__Protect__.refine = refine;
+__Protect__.pattern = pattern;
+__Protect__.range = range;
+__Protect__.minLength = minLength;
+__Protect__.maxLength = maxLength;
+__Protect__.email = email;
 __Protect__.signal = createSignal;
+__Protect__.computed = createComputed;
 __Protect__.store = createReactiveStore;
 __Protect__.toPlain = toPlain;
 

@@ -1,7 +1,7 @@
 {
   "name": "protectjs",
-  "version": "3.0.0",
-  "description": "Hyper-fast, zero-dependency runtime Design-by-Contract, Boundary Validation, Zero-Proxy Access Control, and Fine-Grained Reactive State engine for JavaScript and TypeScript.",
+  "version": "3.1.0",
+  "description": "Hyper-fast, zero-dependency runtime Design-by-Contract, Composable Boundary Validation, Zero-Proxy Access Control, and Fine-Grained Reactive Signals engine for JavaScript and TypeScript.",
   "type": "module",
   "main": "./dist/protect.cjs",
   "module": "./dist/protect.esm.js",
@@ -25,6 +25,12 @@
       "import": "./dist/protect.boundary.esm.js",
       "require": "./dist/protect.boundary.cjs",
       "default": "./dist/protect.boundary.esm.js"
+    },
+    "./signals": {
+      "types": "./types/index.d.ts",
+      "import": "./dist/protect.signals.esm.js",
+      "require": "./dist/protect.signals.cjs",
+      "default": "./dist/protect.signals.esm.js"
     }
   },
   "files": [
@@ -50,6 +56,7 @@
     "design-by-contract",
     "aop",
     "boundary-validation",
+    "schema-validation",
     "zero-proxy",
     "signals",
     "reactive-store",

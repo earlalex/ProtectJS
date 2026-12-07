@@ -2,6 +2,16 @@
 
 All notable changes to **ProtectJS** are documented in this file.
 
+## [3.1.0] — 2026-12-07
+
+### Code-Review Hardening & Architectural Upgrades
+- **Clean Modular Tree-Shaking (`protectjs/boundary` & `protectjs/signals`):** Split the core into `src/shared.js`, `src/basic-validators.js`, `src/validators.js`, `src/signals.js`, and `src/protect.js`. `protectjs/boundary` (`4.93 KB` gzip) now ships zero signal or class-wrapper code; added standalone `protectjs/signals` (`3.88 KB` gzip) with `createSignal`, `createComputed`, and `createReactiveStore`.
+- **Real `mode: 'fast'` Encapsulation Guarantees:** Replaced the unused write-only `WeakMap` snapshot with real `WeakMap`-backed non-enumerable accessors and an execution-context guard on `__` properties & prototype `__` methods, plus getter/setter contract enforcement in `fast` mode—blocking external `__` reads, overwrites, and calls (`ReferenceError`) while keeping public data slots 100% Zero-Proxy raw V8 (`44.5M ops/s` monomorphic, `45.3M ops/s` megamorphic).
+- **Multi-Level Protected Inheritance (`GrandChild extends Child extends Base`):** Fixed premature Proxy wrapping / sealing during `super()` via `PROTECT_WRAPPERS` (`WeakSet`) deferred single-pass finalization, automatic parent-to-child `__Interface__` merging, zero double-Proxy overhead, and `__fallback` factory invocation (`(err, ctx) => fallback`).
+- **Depth-Aware DSL Parser & Composable Schema Combinators:** Fixed `Promise<string|number>|null` and `(string|number)[]` parsing; added `literal`, `oneOf`, `arrayOf` (including arrays of nested object schemas), `optional`, `nullable`, `discriminatedUnion`, `lazy` (recursive schemas), `refine`, `pattern`, `range`, `minLength`, `maxLength`, and `email`.
+- **Full Recursive TypeScript Inference (`types/index.d.ts`):** Upgraded `InferTypeDescriptor` and `InferSchema` to infer string unions, arbitrary typed arrays (`Date[]`, `(string|number)[]`), `Promise<T>`, optional `?` keys, all combinators, and standard `(v: unknown) => boolean` predicates with compile-time `AssertEqual` tests.
+- **Hardened Apples-to-Apples Benchmark Suite (`benchmarks/bench.mjs`):** Added 6-shape megamorphic tests, separated Initial Mount vs. Steady-State Update timings with identical per-update work, added Keyed/Memoized VDOM & Untyped Closure Signal baselines, 2-hop `createComputed` graph benchmarks (`11.0M ops/s`), and complex megamorphic boundary validation (`3.41M ops/s`).
+
 ## [3.0.0] — 2026-12-07
 
 ### Performance & Engine Overhaul

@@ -8,12 +8,12 @@ import __Protect__, { __Protect__ as namedProtect, VERSION } from '../src/protec
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
-describe('ProtectJS v3.0.0 — Exports & Universal Runtime', () => {
+describe('ProtectJS v3.1.0 — Exports & Universal Runtime', () => {
   it('exposes matching named, default, and globalThis.__Protect__ exports', () => {
     assert.equal(typeof __Protect__, 'function');
     assert.strictEqual(__Protect__, namedProtect);
     assert.strictEqual(globalThis.__Protect__, __Protect__);
-    assert.equal(VERSION, '3.0.0');
+    assert.equal(VERSION, '3.1.0');
   });
 
   it('throws TypeError for invalid __Protect__ arguments', () => {

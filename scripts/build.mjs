@@ -9,13 +9,14 @@ const rootDir = resolve(__dirname, '..');
 const entryPoint = resolve(rootDir, 'src/protect.js');
 const noopEntry = resolve(rootDir, 'src/noop.js');
 const boundaryEntry = resolve(rootDir, 'src/boundary.js');
+const signalsEntry = resolve(rootDir, 'src/signals.js');
 const distDir = resolve(rootDir, 'dist');
 const legacyJsDir = resolve(rootDir, 'js');
 
 mkdirSync(distDir, { recursive: true });
 mkdirSync(legacyJsDir, { recursive: true });
 
-const banner = `/*! ProtectJS v3.0.0 | (c) Earl Alexander | MIT License */`;
+const banner = `/*! ProtectJS v3.1.0 | (c) Earl Alexander | MIT License */`;
 
 // 1. Full Engine — ESM, CJS, Minified Browser IIFE
 await build({
@@ -76,7 +77,7 @@ await build({
   banner: { js: banner },
 });
 
-// 3. Boundary-Only Entry (`protectjs/boundary`)
+// 3. Pure Boundary-Only Entry (`protectjs/boundary` — zero signals, zero class wrappers)
 await build({
   entryPoints: [boundaryEntry],
   outfile: resolve(distDir, 'protect.boundary.esm.js'),
@@ -101,6 +102,31 @@ await build({
   banner: { js: banner },
 });
 
+// 4. Standalone Zero-Proxy Signals Entry (`protectjs/signals` — zero class wrappers, zero schema compiler)
+await build({
+  entryPoints: [signalsEntry],
+  outfile: resolve(distDir, 'protect.signals.esm.js'),
+  format: 'esm',
+  platform: 'neutral',
+  target: ['es2020'],
+  bundle: true,
+  minify: true,
+  treeShaking: true,
+  banner: { js: banner },
+});
+
+await build({
+  entryPoints: [signalsEntry],
+  outfile: resolve(distDir, 'protect.signals.cjs'),
+  format: 'cjs',
+  platform: 'node',
+  target: ['es2020'],
+  bundle: true,
+  minify: true,
+  treeShaking: true,
+  banner: { js: banner },
+});
+
 // Keep legacy js/protect.min.js synchronized
 copyFileSync(resolve(distDir, 'protect.min.js'), resolve(legacyJsDir, 'protect.min.js'));
 copyFileSync(resolve(distDir, 'protect.min.js.map'), resolve(legacyJsDir, 'protect.min.js.map'));
@@ -111,10 +137,11 @@ const artifacts = [
   'dist/protect.min.js',
   'dist/protect.noop.esm.js',
   'dist/protect.boundary.esm.js',
+  'dist/protect.signals.esm.js',
   'js/protect.min.js',
 ];
 
-console.log('\nProtectJS v3.0.0 Build Complete:\n');
+console.log('\nProtectJS v3.1.0 Build Complete:\n');
 for (const relPath of artifacts) {
   const fullPath = resolve(rootDir, relPath);
   const raw = readFileSync(fullPath);

@@ -1,6 +1,7 @@
 /**
- * ProtectJS v3.0.0 TypeScript Definitions
- * Full generic inference for contracts, boundary schemas, zero-Proxy signals, and runtime modes.
+ * ProtectJS v3.1.0 TypeScript Definitions
+ * Full recursive generic inference for string unions, typed arrays, Promises,
+ * composable schema combinators, optional keys, Zero-Proxy signals, and runtime modes.
  * @license MIT
  */
 
@@ -9,7 +10,22 @@ export declare const VERSION: string;
 export type ProtectMode = 'strict' | 'fast' | 'boundary' | 'off';
 
 export interface ProtectViolationContext {
-  readonly kind: 'params' | 'return' | 'access' | 'mutation' | 'readonly' | 'setter' | 'getter' | 'overwrite' | 'extend' | 'delete' | 'define' | 'prototype' | 'boundary' | 'signal' | 'store';
+  readonly kind:
+    | 'params'
+    | 'return'
+    | 'access'
+    | 'mutation'
+    | 'readonly'
+    | 'setter'
+    | 'getter'
+    | 'overwrite'
+    | 'extend'
+    | 'delete'
+    | 'define'
+    | 'prototype'
+    | 'boundary'
+    | 'signal'
+    | 'store';
   readonly className?: string;
   readonly methodName?: string;
   readonly prop?: string;
@@ -20,7 +36,6 @@ export interface ProtectViolationContext {
 }
 
 export type ProtectViolationHandler = (error: Error, context?: ProtectViolationContext) => unknown;
-
 export type ProtectViolationPolicy = 'throw' | 'warn' | 'silent' | ProtectViolationHandler;
 
 export interface ProtectGlobalConfig {
@@ -29,7 +44,7 @@ export interface ProtectGlobalConfig {
 }
 
 export interface ProtectOptions {
-  /** Execution engine mode: 'strict' (full Proxy), 'fast' (zero-Proxy native V8), 'boundary' (boundary methods only), or 'off'. */
+  /** Execution engine mode: 'strict' (full Proxy), 'fast' (Zero-Proxy public slots + guarded WeakMap __ vault), 'boundary' (boundary methods only), or 'off'. */
   mode?: ProtectMode;
   /** Violation handling policy: 'throw' (dev default), 'warn', 'silent', or a custom telemetry/fallback handler. */
   onViolation?: ProtectViolationPolicy;
@@ -81,8 +96,9 @@ export type ProtectConstructor<T = any> =
   | FunctionConstructor
   | ObjectConstructor;
 
+/** Accepts either a TypeScript type-guard predicate OR a standard boolean refinement predicate. */
 export interface ProtectPredicateDescriptor<T = unknown> {
-  readonly test: (value: unknown) => value is T;
+  readonly test: ((value: unknown) => value is T) | ((value: unknown) => boolean);
   readonly label?: string;
 }
 
@@ -92,56 +108,191 @@ export type ProtectPromiseDescriptor =
   | { readonly promise: ProtectTypeDescriptor }
   | { readonly resolves: ProtectTypeDescriptor };
 
+// ============================================================================
+// SCHEMA COMBINATOR DESCRIPTORS
+// ============================================================================
+
+export declare const SCHEMA_KIND: unique symbol;
+
+export interface LiteralDescriptor<V extends string | number | boolean | null | undefined | bigint = any> {
+  readonly [SCHEMA_KIND]: 'literal';
+  readonly value: V;
+  readonly label: string;
+}
+
+export interface OneOfDescriptor<T = any> {
+  readonly [SCHEMA_KIND]: 'oneOf';
+  readonly values: readonly T[];
+  readonly label: string;
+}
+
+export interface ArrayOfDescriptor<S = any> {
+  readonly [SCHEMA_KIND]: 'arrayOf';
+  readonly item: S;
+  readonly label: string;
+}
+
+export interface OptionalDescriptor<S = any> {
+  readonly [SCHEMA_KIND]: 'optional';
+  readonly inner: S;
+  readonly label: string;
+}
+
+export interface NullableDescriptor<S = any> {
+  readonly [SCHEMA_KIND]: 'nullable';
+  readonly inner: S;
+  readonly label: string;
+}
+
+export interface DiscriminatedUnionDescriptor<
+  TagKey extends string = string,
+  Variants extends Record<string, BoundarySchemaNode> = Record<string, BoundarySchemaNode>
+> {
+  readonly [SCHEMA_KIND]: 'discriminatedUnion';
+  readonly tagKey: TagKey;
+  readonly variants: Variants;
+  readonly label: string;
+}
+
+export interface LazyDescriptor<S = any> {
+  readonly [SCHEMA_KIND]: 'lazy';
+  readonly factory: () => S;
+  readonly label: string;
+}
+
+export interface RefinedDescriptor<Base = any> {
+  readonly [SCHEMA_KIND]: 'refine';
+  readonly base: Base;
+  readonly predicate: (value: any) => boolean;
+  readonly label: string;
+}
+
+export type ProtectCombinatorDescriptor =
+  | LiteralDescriptor
+  | OneOfDescriptor
+  | ArrayOfDescriptor
+  | OptionalDescriptor
+  | NullableDescriptor
+  | DiscriminatedUnionDescriptor
+  | LazyDescriptor
+  | RefinedDescriptor;
+
 export type ProtectSingleTypeDescriptor =
   | ProtectPrimitiveType
   | ProtectBuiltinTypeName
   | ProtectConstructor
   | ProtectPredicateDescriptor
   | ProtectPromiseDescriptor
+  | ProtectCombinatorDescriptor
   | `${ProtectPrimitiveType | ProtectBuiltinTypeName}?`
   | `${ProtectPrimitiveType | ProtectBuiltinTypeName}[]`
+  | `${ProtectPrimitiveType | ProtectBuiltinTypeName}[]?`
+  | `(${string})[]`
+  | `(${string})[]?`
   | `${string}|${string}`;
 
 export type ProtectTypeDescriptor =
   | ProtectSingleTypeDescriptor
   | readonly ProtectSingleTypeDescriptor[];
 
-/**
- * Maps a ProtectJS type descriptor to its inferred TypeScript type (eliminates duplicate .d.ts boilerplate).
- */
-export type InferTypeDescriptor<D> =
-  D extends 'string' ? string :
-  D extends 'number' ? number :
-  D extends 'boolean' ? boolean :
-  D extends 'bigint' ? bigint :
-  D extends 'symbol' ? symbol :
-  D extends 'null' ? null :
-  D extends 'undefined' ? undefined :
-  D extends 'object' ? Record<string, unknown> :
-  D extends 'function' ? (...args: any[]) => any :
-  D extends 'array' | 'Array' ? unknown[] :
-  D extends 'string[]' ? string[] :
-  D extends 'number[]' ? number[] :
-  D extends 'boolean[]' ? boolean[] :
-  D extends 'date' | 'Date' ? Date :
-  D extends 'regexp' | 'RegExp' ? RegExp :
-  D extends 'map' | 'Map' ? Map<unknown, unknown> :
-  D extends 'set' | 'Set' ? Set<unknown> :
-  D extends 'error' | 'Error' ? Error :
-  D extends 'any' | '*' ? any :
-  D extends `${infer Base}?` ? InferTypeDescriptor<Base> | undefined :
-  D extends new (...args: any[]) => infer Instance ? Instance :
-  D extends ProtectPredicateDescriptor<infer T> ? T :
-  any;
-
 export type BoundarySchema = {
-  readonly [field: string]: ProtectTypeDescriptor | BoundarySchema;
+  readonly [field: string]: BoundarySchemaNode;
 };
 
+export type BoundarySchemaNode = ProtectTypeDescriptor | BoundarySchema;
+
+// ============================================================================
+// RECURSIVE TYPE INFERENCE (UNIONS, ARRAYS, PROMISES, COMBINATORS, OPTIONAL KEYS)
+// ============================================================================
+
+type Trim<S extends string> =
+  S extends ` ${infer Rest}` ? Trim<Rest> :
+  S extends `${infer Rest} ` ? Trim<Rest> :
+  S;
+
+type InferPrimitiveName<S extends string> =
+  S extends 'string' ? string :
+  S extends 'number' ? number :
+  S extends 'boolean' ? boolean :
+  S extends 'bigint' ? bigint :
+  S extends 'symbol' ? symbol :
+  S extends 'null' ? null :
+  S extends 'undefined' ? undefined :
+  S extends 'object' ? Record<string, unknown> :
+  S extends 'function' ? (...args: any[]) => any :
+  S extends 'array' | 'Array' ? unknown[] :
+  S extends 'date' | 'Date' ? Date :
+  S extends 'regexp' | 'RegExp' ? RegExp :
+  S extends 'map' | 'Map' ? Map<unknown, unknown> :
+  S extends 'set' | 'Set' ? Set<unknown> :
+  S extends 'promise' | 'Promise' ? Promise<unknown> :
+  S extends 'error' | 'Error' ? Error :
+  S extends 'any' | '*' ? any :
+  never;
+
+type InferStringDescriptor<S extends string> =
+  Trim<S> extends `Promise<${infer Inner}>` ? Promise<InferStringDescriptor<Inner>> :
+  Trim<S> extends `promise<${infer Inner}>` ? Promise<InferStringDescriptor<Inner>> :
+  Trim<S> extends `(${infer Grouped})[]?` ? InferStringDescriptor<Grouped>[] | undefined :
+  Trim<S> extends `(${infer Grouped})[]` ? InferStringDescriptor<Grouped>[] :
+  Trim<S> extends `${infer Left}|${infer Right}`
+    ? InferStringDescriptor<Left> | InferStringDescriptor<Right>
+    : Trim<S> extends `(${infer Grouped})`
+      ? InferStringDescriptor<Grouped>
+      : Trim<S> extends `${infer Base}?`
+        ? InferStringDescriptor<Base> | undefined
+        : Trim<S> extends `${infer Elem}[]`
+          ? InferStringDescriptor<Elem>[]
+          : InferPrimitiveName<Trim<S>> extends never
+            ? unknown
+            : InferPrimitiveName<Trim<S>>;
+
+export type InferTypeDescriptor<D> =
+  D extends string ? InferStringDescriptor<D> :
+  D extends LiteralDescriptor<infer V> ? V :
+  D extends OneOfDescriptor<infer T> ? T :
+  D extends ArrayOfDescriptor<infer S> ? InferSchema<S>[] :
+  D extends OptionalDescriptor<infer S> ? InferSchema<S> | undefined :
+  D extends NullableDescriptor<infer S> ? InferSchema<S> | null :
+  D extends DiscriminatedUnionDescriptor<infer _TagKey, infer Variants>
+    ? { [K in keyof Variants]: InferSchema<Variants[K]> }[keyof Variants] :
+  D extends LazyDescriptor<infer S> ? InferSchema<S> :
+  D extends RefinedDescriptor<infer Base> ? InferSchema<Base> :
+  D extends readonly (infer Elem)[] ? InferTypeDescriptor<Elem> :
+  D extends { readonly promise: infer Inner } ? Promise<InferTypeDescriptor<Inner>> :
+  D extends { readonly resolves: infer Inner } ? Promise<InferTypeDescriptor<Inner>> :
+  D extends new (...args: any[]) => infer Instance ? Instance :
+  D extends { readonly test: (value: unknown) => value is infer T } ? T :
+  D extends ProtectPredicateDescriptor ? unknown :
+  unknown;
+
+type IsOptionalNode<N> =
+  N extends OptionalDescriptor<any> ? true :
+  N extends `${string}?` ? true :
+  false;
+
+type OptionalKeys<S extends BoundarySchema> = {
+  [K in keyof S]: IsOptionalNode<S[K]> extends true ? K : never;
+}[keyof S];
+
+type RequiredKeys<S extends BoundarySchema> = Exclude<keyof S, OptionalKeys<S>>;
+
+type Prettify<T> = { [K in keyof T]: T[K] } & {};
+
 export type InferSchema<S> =
+  S extends ProtectCombinatorDescriptor ? InferTypeDescriptor<S> :
+  S extends ProtectPredicateDescriptor ? InferTypeDescriptor<S> :
+  S extends { readonly promise: any } | { readonly resolves: any } ? InferTypeDescriptor<S> :
   S extends BoundarySchema
-    ? { [K in keyof S]: S[K] extends BoundarySchema ? InferSchema<S[K]> : InferTypeDescriptor<S[K]> }
+    ? Prettify<
+        { [K in RequiredKeys<S>]: InferSchema<S[K]> } &
+        { [K in OptionalKeys<S>]?: InferSchema<S[K]> }
+      >
     : InferTypeDescriptor<S>;
+
+// ============================================================================
+// BOUNDARY RESULTS & METHOD CONTRACTS
+// ============================================================================
 
 export interface BoundaryIssue {
   readonly path: string;
@@ -178,7 +329,7 @@ export interface ProtectMethodContract {
   __allowExtraArgs?: boolean;
   /** Marks a method for validation when class runs in `mode: 'boundary'`. */
   __boundary?: boolean;
-  /** Safe fallback value returned when `onViolation` is `'warn'` or `'silent'`. */
+  /** Safe fallback value or factory `(err, ctx) => val` returned when `onViolation` is `'warn'` or `'silent'`. */
   __fallback?: unknown;
   [parameterName: string]:
     | ProtectTypeDescriptor
@@ -206,6 +357,10 @@ export interface ProtectableClassInstance {
   __Interface__?: ProtectInterfaceSchema;
 }
 
+// ============================================================================
+// ZERO-PROXY SIGNALS, COMPUTED & REACTIVE STORE
+// ============================================================================
+
 export interface ProtectSignal<T> {
   get(): T;
   peek(): T;
@@ -213,6 +368,15 @@ export interface ProtectSignal<T> {
   set(nextValue: T): T;
   update(updater: (current: T) => T): T;
   subscribe(listener: (next: T, prev: T) => void): () => void;
+  toJSON(): T;
+}
+
+export interface ProtectComputed<T> {
+  get(): T;
+  peek(): T;
+  readonly version: number;
+  subscribe(listener: (next: T, prev: T) => void): () => void;
+  dispose(): void;
   toJSON(): T;
 }
 
@@ -228,31 +392,68 @@ export interface ProtectReactiveStore<T extends Record<string, any>> {
 
 export type ClassConstructor<T = any, TArgs extends any[] = any[]> = new (...args: TArgs) => T;
 
+// ============================================================================
+// EXPORTED FUNCTIONS
+// ============================================================================
+
 export declare function configureProtect(options: ProtectOptions): ProtectGlobalConfig;
 export declare function getProtectConfig(): ProtectGlobalConfig;
 export declare function defineContract<const T extends ProtectInterfaceSchema | BoundarySchema>(schema: T): T;
 export declare function describeValueType(value: unknown): string;
 export declare function isValidTypeDescriptor(descriptor: unknown): boolean;
 export declare function compileValidator(descriptor: ProtectTypeDescriptor): (value: unknown) => boolean;
-export declare function compileSchema<const S extends BoundarySchema | ProtectTypeDescriptor>(
+
+export declare function literal<const V extends string | number | boolean | null | undefined | bigint>(
+  value: V
+): LiteralDescriptor<V>;
+export declare function oneOf<const T extends readonly (string | number | boolean | null)[]>(
+  values: T
+): OneOfDescriptor<T[number]>;
+export declare function arrayOf<const S extends BoundarySchemaNode>(itemSchema: S): ArrayOfDescriptor<S>;
+export declare function optional<const S extends BoundarySchemaNode>(innerSchema: S): OptionalDescriptor<S>;
+export declare function nullable<const S extends BoundarySchemaNode>(innerSchema: S): NullableDescriptor<S>;
+export declare function discriminatedUnion<
+  const TagKey extends string,
+  const Variants extends Record<string, BoundarySchemaNode>
+>(tagKey: TagKey, variants: Variants): DiscriminatedUnionDescriptor<TagKey, Variants>;
+export declare function lazy<S extends BoundarySchemaNode>(factory: () => S): LazyDescriptor<S>;
+export declare function refine<const Base extends BoundarySchemaNode>(
+  baseSchema: Base,
+  predicate: (value: InferSchema<Base>) => boolean,
+  label?: string
+): RefinedDescriptor<Base>;
+export declare function pattern(regex: RegExp, label?: string): RefinedDescriptor<'string'>;
+export declare function range(min?: number, max?: number, label?: string): RefinedDescriptor<'number'>;
+export declare function minLength(min: number, label?: string): RefinedDescriptor<'string|array'>;
+export declare function maxLength(max: number, label?: string): RefinedDescriptor<'string|array'>;
+export declare function email(label?: string): RefinedDescriptor<'string'>;
+
+export declare function compileSchema<const S extends BoundarySchemaNode>(
   schema: S,
   schemaName?: string
 ): (input: unknown) => BoundaryResult<InferSchema<S>>;
-export declare function validateBoundary<const S extends BoundarySchema | ProtectTypeDescriptor>(
+export declare function validateBoundary<const S extends BoundarySchemaNode>(
   schema: S,
   input: unknown,
   schemaName?: string
 ): BoundaryResult<InferSchema<S>>;
-export declare function createBoundary<const S extends BoundarySchema | ProtectTypeDescriptor, TResult, TFallback = undefined>(
+export declare function createBoundary<const S extends BoundarySchemaNode, TResult, TFallback = undefined>(
   schema: S,
   handler: (data: InferSchema<S>, ...rest: any[]) => TResult,
   options?: BoundaryOptions<TFallback>
 ): (input: unknown, ...rest: any[]) => TResult | TFallback;
+
 export declare function createSignal<T>(
   initialValue: T,
   typeDescriptor?: ProtectTypeDescriptor | null,
   options?: { name?: string; onViolation?: ProtectViolationPolicy }
 ): ProtectSignal<T>;
+export declare function createComputed<T>(
+  deps: readonly { subscribe(fn: (...args: any[]) => void): () => void }[],
+  computeFn: () => T,
+  typeDescriptor?: ProtectTypeDescriptor | null,
+  options?: { name?: string; onViolation?: ProtectViolationPolicy }
+): ProtectComputed<T>;
 export declare function createReactiveStore<T extends Record<string, any>>(
   initialState: T,
   schema?: Partial<Record<keyof T, ProtectTypeDescriptor>> | null,
@@ -270,7 +471,21 @@ export interface ProtectNamespace {
   compileSchema: typeof compileSchema;
   validate: typeof validateBoundary;
   boundary: typeof createBoundary;
+  literal: typeof literal;
+  oneOf: typeof oneOf;
+  arrayOf: typeof arrayOf;
+  optional: typeof optional;
+  nullable: typeof nullable;
+  discriminatedUnion: typeof discriminatedUnion;
+  lazy: typeof lazy;
+  refine: typeof refine;
+  pattern: typeof pattern;
+  range: typeof range;
+  minLength: typeof minLength;
+  maxLength: typeof maxLength;
+  email: typeof email;
   signal: typeof createSignal;
+  computed: typeof createComputed;
   store: typeof createReactiveStore;
   toPlain: typeof toPlain;
 }

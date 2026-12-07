@@ -1,21 +1,26 @@
-# ProtectJS v3.0.0
+# ProtectJS v3.1.0
 
-**Hyper-fast, zero-dependency runtime Design-by-Contract, Boundary Validation, Zero-Proxy Access Control, and Fine-Grained Reactive State for JavaScript & TypeScript.**
+**Hyper-fast, zero-dependency runtime Design-by-Contract, Composable Boundary Validation, Zero-Proxy Access Control, and Fine-Grained Reactive Signals for JavaScript & TypeScript.**
 
-ProtectJS v3.0.0 re-engineers runtime contract enforcement from the ground up to solve every classic critique of runtime type/access libraries—delivering **Zero-Proxy V8 native speed (`88M+ ops/s`)**, **Zero-Closure reactive signals that outperform React VDOM diffing (`249x`) and Proxy-based signals (`3.4x`)**, **boundary-only validation for TypeScript teams**, **fail-safe production error policies**, and a **`0.9 KB` gzipped `protectjs/noop` production strip entry**.
+ProtectJS v3.1.0 is modular, cleanly tree-shakeable (`protectjs/boundary`, `protectjs/signals`, `protectjs/noop`), and hardened for real-world production architectures: **Zero-Proxy public slots with real `WeakMap`-backed `__` access guards (`44M+ ops/s`, monomorphic & megamorphic)**, **multi-level protected inheritance (`GrandChild extends Child extends Base`)**, **composable boundary schemas (`arrayOf`, `discriminatedUnion`, `lazy`, `refine`, `email`, `range`)**, **full recursive TypeScript inference**, and **Zero-Proxy typed signals + derived `createComputed`**.
 
 ---
 
 ## Benchmarks (`npm run bench`, Node 22 V8)
 
-| Workload | Baseline / Comparison | ProtectJS v3.0.0 | Speedup |
+All reactive list benchmarks separate **Initial Mount** from **Steady-State Updates** and execute **identical per-update work** (reading `label` + `score` and updating the target node), alongside 6-shape megamorphic tests:
+
+| Workload | Baseline / Comparison | ProtectJS v3.1.0 | Speedup |
 | :--- | :--- | :--- | :--- |
-| **1,000,000 Property Read+Writes** | Naive ES6 Proxy: `106.7 ms` (`9.4M ops/s`) | `mode: 'fast'` Zero-Proxy: **`11.3 ms`** (`88.2M ops/s`) | **9.4x faster** (~raw V8) |
-| **1,000,000 Property Read+Writes** | Naive ES6 Proxy: `106.7 ms` | `mode: 'strict'` Optimized Proxy: **`70.4 ms`** (`14.2M ops/s`) | **1.5x faster** |
-| **500,000 Contracted Method Calls** | Dynamic `.split()` + `Object.keys()`: `109.5 ms` | Pre-Compiled `mode: 'fast'`: **`51.3 ms`** (`9.7M ops/s`) | **2.1x faster** |
-| **10,000-Row List + 500 Reactive Updates** | React-style Immutable VDOM Diff: `1,610.4 ms` | Zero-Proxy Typed Signals: **`6.46 ms`** | **249x faster than React VDOM** |
-| **10,000-Row List + 500 Reactive Updates** | Svelte/Vue-style Proxy Signals: `22.3 ms` | Zero-Proxy Typed Signals: **`6.46 ms`** | **3.4x faster than Proxy Signals** |
-| **200,000 Nested API Boundary Checks** | — | `compileSchema()`: **`23.5 ms`** (`8.5M ops/s`) | Zero regex/split per call |
+| **1A. Monomorphic Property Read+Write (1M)** | Naive ES6 Proxy: `105.3 ms` (`9.5M ops/s`) | `mode: 'fast'` (Zero-Proxy + real `__` guards): **`22.5 ms`** (`44.5M ops/s`) | **4.68x faster** |
+| **1B. Megamorphic 6-Shape Read+Write (1M)** | `mode: 'strict'` Proxy: `100.1 ms` (`10.0M ops/s`) | `mode: 'fast'` megamorphic: **`22.1 ms`** (`45.3M ops/s`) vs Raw V8 `19.0 ms` | **4.54x faster** (~raw V8) |
+| **2. Alternating Union Method Calls (500k)** | Dynamic `.split()` + `Object.keys()`: `117.2 ms` | Pre-Compiled `mode: 'fast'`: **`56.8 ms`** (`8.8M ops/s`) | **2.06x faster** |
+| **3A. Initial Mount — 10k Rows (20k signals)** | Vue-style Proxy: `16.57 ms` / Closure Signals: `14.29 ms` | ProtectJS v3.1 Typed Signals: **`6.14 ms`** | **2.70x** vs Proxy / **2.33x** vs Closures |
+| **3B. Steady-State — 5k Row Patches (10k list)** | Vue-style Proxy: `7.62 ms`<br>Keyed/Memoized VDOM: `3.72 ms`<br>Untyped Closure Signals: `1.60 ms` | ProtectJS v3.1 Typed Signals (runtime-checked): **`1.17 ms`** | **6.51x** vs Proxy<br>**3.18x** vs Keyed VDOM<br>**1.37x** vs Untyped Closures |
+| **3C. 2-Hop Computed Graph + 2 Subs (100k)** | — | `createSignal` + `createComputed`: **`9.05 ms`** (`11.0M ops/s`) | Zero Proxy / zero VDOM |
+| **4. Complex Megamorphic Boundary (200k)** | — | `arrayOf` + `discriminatedUnion` + `email` + `range`: **`58.6 ms`** (`3.41M ops/s`) | Pre-compiled combinators |
+
+> **Methodology note:** Benchmark 3B also includes a Naive Un-Memoized VDOM diff baseline (`114.3 ms` for 100 updates, ~`5,713 ms` extrapolated for 5,000 updates). Real browser DOM layout/paint work is outside JS runtime overhead.
 
 Run the benchmark suite yourself:
 ```bash
@@ -24,41 +29,30 @@ npm run bench
 
 ---
 
-## How ProtectJS v3.0.0 Eliminates All 5 Classic Criticisms
-
-| Critique | ProtectJS v3.0.0 Solution |
-| :--- | :--- |
-| **1. Redundant Overhead with TypeScript** | Use `mode: 'boundary'` (validates *only* `__boundary: true` entry methods), standalone `protectjs/boundary` (`4.7 KB` gzip), or alias `protectjs` → `protectjs/noop` (`0.9 KB` gzip) in production builds. |
-| **2. Proxy & Wrapper Penalties** | Pre-compiled monomorphic validator functions (zero regex/split per call), **Zero-Proxy `mode: 'fast'`** (`Object.seal` + `WeakMap` vault at `88M ops/s`), and **Zero-Closure V8 prototype `createSignal()`** (`6.46 ms` for 10k rows). |
-| **3. Friction with `#private`, Frameworks & Cloning** | Full native `#private` support; automatic `toJSON()` (redacting `__` fields); `toPlain(instance)` for `structuredClone()`; Vue 3 `__v_skip: true`; safe `nodejs.util.inspect.custom`; Zero-Proxy `fast` mode works natively with `structuredClone()`, Vue, Solid, and DevTools. |
-| **4. Production Crashes & Custom DSL** | Configurable `onViolation`: `'throw'` (dev/test), `'warn'`, `'silent'`, or custom telemetry handler `(err, ctx) => fallback` + per-method `__fallback`. `defineContract()` + `InferSchema<T>` provides automatic TypeScript inference with zero duplicate `.d.ts` files. |
-| **5. False Sense of Security** | Explicit, honest positioning (see **Security Model** below): ProtectJS provides **in-process architectural encapsulation, boundary validation, and secret redaction**—it is **not** browser DRM or a substitute for server-side authentication/authorization. |
-
----
-
-## Install & Bundle Footprint
+## Install & Modular Subpaths (True Tree-Shaking)
 
 ```bash
 npm install protectjs
 ```
 
-| Entrypoint | Use Case | Minified (Gzip) |
+| Entrypoint | Contents | Minified (Gzip) |
 | :--- | :--- | :--- |
-| `protectjs` | Full engine (`strict`, `fast`, `boundary`, `off`, AOP, signals, store, boundary validation) | `8.45 KB` |
-| `protectjs/boundary` | Boundary validation (`compileSchema`, `createBoundary`) + Zero-Proxy Signals/Store (no class Proxy) | `4.70 KB` |
-| `protectjs/noop` | Zero-overhead production strip alias when TypeScript verifies internal code | `0.90 KB` |
+| `protectjs` | Full engine (`strict`, `fast`, `boundary`, `off`, AOP, combinators, signals, computed, store) | `11.26 KB` |
+| `protectjs/boundary` | **Schema & boundary validation only** (`compileSchema`, `createBoundary`, combinators) — zero signals, zero class wrappers | `4.93 KB` |
+| `protectjs/signals` | **Zero-Proxy reactivity only** (`createSignal`, `createComputed`, `createReactiveStore`) — zero class wrappers, zero schema compiler | `3.88 KB` |
+| `protectjs/noop` | Zero-overhead production strip alias when TypeScript verifies internal code | `1.18 KB` |
 
 ---
 
 ## Quick Start
 
-### 1. Zero-Proxy Fast Mode & Fail-Safe Production Policy
+### 1. Zero-Proxy Fast Mode (Real `__` Guards) & Multi-Level Inheritance
 ```js
 import __Protect__, { toPlain } from 'protectjs';
 
-const BillingService = __Protect__(false, class BillingService {
-  constructor() {
-    this.currency = 'USD';
+const BaseAccount = __Protect__(true, class BaseAccount {
+  constructor(currency) {
+    this.currency = currency;
     this.__apiKey = 'sk_live_hidden';
     this.__Interface__ = {
       charge: {
@@ -66,56 +60,72 @@ const BillingService = __Protect__(false, class BillingService {
         amount: 'number',
         userId: 'string|number',
         __return: 'number',
-        __fallback: 0,
+        __fallback: (_err, ctx) => (ctx.kind === 'params' ? 0 : -1),
       },
     };
   }
+  charge({ amount }) { return amount * 1.05; }
+}, { mode: 'fast', onViolation: 'warn' });
 
-  charge({ amount }) {
-    return amount * 1.05;
+const VipAccount = __Protect__(false, class VipAccount extends BaseAccount {
+  constructor(currency) {
+    super(currency);
+    this.__vipSecret = 'tier-1';
   }
-}, {
-  mode: 'fast', // Zero ES6 Proxy — native V8 property speed + structuredClone safe!
-  onViolation: (err, ctx) => {
-    // Report to Sentry/telemetry in production instead of crashing the user!
-    console.warn('[Contract Violation]', ctx.kind, err.message);
-  },
-});
+  charge({ amount }) { return super.charge({ amount }) * 0.9; }
+}, { mode: 'fast' });
 
-const billing = new BillingService();
-billing.charge({ amount: 100, userId: 'u_42' }); // 105
-JSON.stringify(billing);                          // {"currency":"USD"} (__apiKey redacted!)
-structuredClone(toPlain(billing));                // { currency: "USD" }
+const acct = new VipAccount('USD');
+acct.charge({ amount: 100, userId: 'u_42' }); // 94.5
+// External access to acct.__apiKey or acct.__vipSecret throws ReferenceError (even in fast mode!)
+JSON.stringify(acct);                         // {"currency":"USD"}
+structuredClone(toPlain(acct));               // { currency: "USD" }
 ```
 
-### 2. Validate Once at System Boundaries (TypeScript-First)
-```ts
-import { defineContract, createBoundary, type InferSchema } from 'protectjs/boundary';
+> **`mode: 'fast'` encapsulation note:** Public data fields (`acct.currency`) remain raw V8 slots (zero Proxy). `__`-prefixed fields and methods are stored in a `WeakMap` vault behind an execution-context depth guard (`ReferenceError` externally, works inside sync & `async` methods). For strict isolation even during concurrent `await`s or against external callbacks passed into methods, use `mode: 'strict'` or native `#private` fields.
 
-const SignupSchema = defineContract({
+### 2. Composable Boundary Validation with Full TypeScript Inference (`protectjs/boundary`)
+```ts
+import {
+  defineContract, createBoundary, literal, oneOf, arrayOf,
+  optional, discriminatedUnion, email, range, type InferSchema,
+} from 'protectjs/boundary';
+
+const OrderSchema = defineContract({
   id: 'string|number',
-  email: 'string',
-  tags: 'string[]',
-  note: 'string?',
-  profile: { age: 'number', verified: 'boolean' },
+  email: email(),
+  status: oneOf(['pending', 'paid', 'refunded']),
+  age: range(18, 120),
+  items: arrayOf({ sku: 'string', qty: 'number' }),
+  note: optional('string'),
+  event: discriminatedUnion('kind', {
+    click: { kind: literal('click'), x: 'number', y: 'number' },
+    key: { kind: literal('key'), code: 'string' },
+  }),
 });
 
-type SignupPayload = InferSchema<typeof SignupSchema>;
+type OrderPayload = InferSchema<typeof OrderSchema>;
+// Inferred with exact union types, optional `note?`, nested `items: { sku: string; qty: number }[]`,
+// and narrowed discriminated union on `event.kind`!
 
-export const handleSignup = createBoundary(
-  SignupSchema,
-  (data: SignupPayload) => ({ ok: true, email: data.email.toLowerCase() }),
-  { onViolation: 'warn', fallback: { ok: false, email: '' } }
+export const handleOrder = createBoundary(
+  OrderSchema,
+  (data: OrderPayload) => ({ ok: true, id: data.id }),
+  { onViolation: 'warn', fallback: { ok: false, id: 0 } }
 );
 ```
 
-### 3. Zero-Proxy Typed Signals & Batched Reactive Store
+### 3. Standalone Zero-Proxy Signals, Computed & Store (`protectjs/signals`)
 ```js
-import { createSignal, createReactiveStore } from 'protectjs/boundary';
+import { createSignal, createComputed, createReactiveStore } from 'protectjs/signals';
 
-const score = createSignal(0, 'number');
-const unsub = score.subscribe((next, prev) => console.log(`${prev} -> ${next}`));
-score.set(10); // O(1) monomorphic slot write — 0 Proxy traps, 0 VDOM diffing!
+const price = createSignal(10, 'number');
+const qty = createSignal(2, 'number');
+const total = createComputed([price, qty], () => price.get() * qty.get(), 'number');
+const unsub = total.subscribe((next, prev) => console.log(`${prev} -> ${next}`));
+price.set(15); // 20 -> 30 (Zero Proxy traps, Zero VDOM diffing)
+unsub();
+total.dispose();
 
 const appStore = createReactiveStore(
   { count: 0, theme: 'obsidian', __sessionToken: 'secret' },

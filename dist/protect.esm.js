@@ -1,7 +1,7 @@
-/*! ProtectJS v3.0.0 | (c) Earl Alexander | MIT License */
+/*! ProtectJS v3.1.0 | (c) Earl Alexander | MIT License */
 
-// src/core.js
-var VERSION = "3.0.0";
+// src/shared.js
+var VERSION = "3.1.0";
 var RESERVED_INTERFACE_KEYS = /* @__PURE__ */ new Set([
   "__before",
   "__after",
@@ -14,11 +14,26 @@ var RESERVED_INTERFACE_KEYS = /* @__PURE__ */ new Set([
 var OBJECT_PROTO_KEYS = new Set(Object.getOwnPropertyNames(Object.prototype));
 var INSPECT_SYMBOL = Symbol.for("nodejs.util.inspect.custom");
 var RAW_TARGET_SYMBOL = Symbol.for("protectjs.rawTarget");
+var PROTECT_WRAPPER_SYMBOL = Symbol.for("protectjs.wrapperClass");
 var PROTECTED_VAULT = /* @__PURE__ */ new WeakMap();
 var GLOBAL_CONFIG = {
   mode: "strict",
   onViolation: "throw"
 };
+function isProtectedKey(prop) {
+  return typeof prop === "string" && prop.charCodeAt(0) === 95 && prop.charCodeAt(1) === 95;
+}
+function isPlainObject(value) {
+  if (typeof value !== "object" || value === null) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === null || proto === Object.prototype || Object.getPrototypeOf(proto) === null && Object.prototype.toString.call(value) === "[object Object]";
+}
+function isPromiseLike(value) {
+  return value instanceof Promise || typeof value === "object" && value !== null && typeof value.then === "function";
+}
+function isAsyncFunction(fn) {
+  return typeof fn === "function" && fn.constructor?.name === "AsyncFunction";
+}
 function configureProtect(options = {}) {
   if (!isPlainObject(options)) {
     throw new TypeError("[ProtectJS] configureProtect(options) expects a plain object.");
@@ -44,23 +59,6 @@ function configureProtect(options = {}) {
 function getProtectConfig() {
   return Object.freeze({ ...GLOBAL_CONFIG });
 }
-function defineContract(schema) {
-  return schema;
-}
-function isProtectedKey(prop) {
-  return typeof prop === "string" && prop.charCodeAt(0) === 95 && prop.charCodeAt(1) === 95;
-}
-function isPlainObject(value) {
-  if (typeof value !== "object" || value === null) return false;
-  const proto = Object.getPrototypeOf(value);
-  return proto === null || proto === Object.prototype || Object.getPrototypeOf(proto) === null && Object.prototype.toString.call(value) === "[object Object]";
-}
-function isPromiseLike(value) {
-  return value instanceof Promise || typeof value === "object" && value !== null && typeof value.then === "function";
-}
-function isAsyncFunction(fn) {
-  return typeof fn === "function" && fn.constructor?.name === "AsyncFunction";
-}
 function describeValueType(value) {
   if (value === null) return "null";
   if (value === void 0) return "undefined";
@@ -77,30 +75,138 @@ function describeValueType(value) {
   }
   return typeof value;
 }
-function formatDescriptor(descriptor) {
-  if (typeof descriptor === "string") return descriptor;
-  if (typeof descriptor === "function") return descriptor.name || "Function";
-  if (Array.isArray(descriptor)) return descriptor.map(formatDescriptor).join(" | ");
-  if (isPlainObject(descriptor)) {
-    if ("promise" in descriptor) return `Promise<${formatDescriptor(descriptor.promise)}>`;
-    if ("resolves" in descriptor) return `Promise<${formatDescriptor(descriptor.resolves)}>`;
-    if (typeof descriptor.test === "function") return descriptor.label || "CustomPredicate";
+function resolveFallback(fallback, error, context) {
+  return typeof fallback === "function" ? fallback(error, context) : fallback;
+}
+function handleViolation(error, policy, context) {
+  const effective = policy || GLOBAL_CONFIG.onViolation;
+  if (effective === "throw") {
+    throw error;
   }
-  return String(descriptor);
+  if (effective === "warn") {
+    if (typeof console !== "undefined" && typeof console.warn === "function") {
+      console.warn(error.message, context || "");
+    }
+    return { handled: true, fallback: resolveFallback(context?.fallback, error, context) };
+  }
+  if (effective === "silent") {
+    return { handled: true, fallback: resolveFallback(context?.fallback, error, context) };
+  }
+  if (typeof effective === "function") {
+    const customFallback = effective(error, context);
+    return {
+      handled: true,
+      fallback: customFallback !== void 0 ? customFallback : resolveFallback(context?.fallback, error, context)
+    };
+  }
+  throw error;
+}
+function toPlain(instance) {
+  if (instance === null || typeof instance !== "object") return instance;
+  const raw = instance[RAW_TARGET_SYMBOL] || instance;
+  const out = {};
+  const keys = Object.keys(raw);
+  for (let i = 0, n = keys.length; i < n; i++) {
+    const k = keys[i];
+    if (!isProtectedKey(k)) {
+      const val = raw[k];
+      if (typeof val !== "function") {
+        out[k] = val;
+      }
+    }
+  }
+  return out;
+}
+
+// src/basic-validators.js
+var SCHEMA_KIND = Symbol.for("protectjs.schemaKind");
+function isCombinator(value) {
+  return typeof value === "object" && value !== null && typeof value[SCHEMA_KIND] === "string";
+}
+function splitTopLevelUnion(str) {
+  let angle = 0;
+  let paren = 0;
+  let parts = null;
+  let start = 0;
+  for (let i = 0, n = str.length; i < n; i++) {
+    const ch = str.charCodeAt(i);
+    if (ch === 60) angle++;
+    else if (ch === 62) {
+      if (angle > 0) angle--;
+    } else if (ch === 40) paren++;
+    else if (ch === 41) {
+      if (paren > 0) paren--;
+    } else if (ch === 124 && angle === 0 && paren === 0) {
+      if (!parts) parts = [];
+      parts.push(str.slice(start, i).trim());
+      start = i + 1;
+    }
+  }
+  if (!parts) return null;
+  parts.push(str.slice(start).trim());
+  return parts;
+}
+function unwrapOuterParens(str) {
+  if (str.length < 2 || str.charCodeAt(0) !== 40 || str.charCodeAt(str.length - 1) !== 41) {
+    return null;
+  }
+  let depth = 0;
+  for (let i = 0, n = str.length; i < n; i++) {
+    const ch = str.charCodeAt(i);
+    if (ch === 40) depth++;
+    else if (ch === 41) {
+      depth--;
+      if (depth === 0 && i < n - 1) return null;
+    }
+  }
+  return depth === 0 ? str.slice(1, -1).trim() : null;
 }
 function parsePromiseInnerDescriptor(descriptor) {
   if (typeof descriptor === "string") {
     const trimmed = descriptor.trim();
-    if (trimmed.length > 9 && (trimmed.startsWith("Promise<") || trimmed.startsWith("promise<")) && trimmed.endsWith(">")) {
-      return trimmed.slice(8, -1).trim();
+    if (trimmed.length > 9 && (trimmed.startsWith("Promise<") || trimmed.startsWith("promise<")) && trimmed.endsWith(">") && splitTopLevelUnion(trimmed) === null) {
+      let depth = 0;
+      for (let i = 7, n = trimmed.length; i < n; i++) {
+        const ch = trimmed.charCodeAt(i);
+        if (ch === 60) depth++;
+        else if (ch === 62) {
+          depth--;
+          if (depth === 0 && i < n - 1) return null;
+        }
+      }
+      if (depth === 0) return trimmed.slice(8, -1).trim();
     }
     return null;
   }
-  if (isPlainObject(descriptor)) {
+  if (isPlainObject(descriptor) && !isCombinator(descriptor)) {
     if ("promise" in descriptor) return descriptor.promise;
     if ("resolves" in descriptor) return descriptor.resolves;
   }
   return null;
+}
+function formatDescriptor(descriptor) {
+  if (typeof descriptor === "string") return descriptor;
+  if (typeof descriptor === "function") return descriptor.name || "Function";
+  if (Array.isArray(descriptor)) return descriptor.map(formatDescriptor).join(" | ");
+  if (isCombinator(descriptor)) {
+    if (descriptor.label) return descriptor.label;
+    const kind = descriptor[SCHEMA_KIND];
+    if (kind === "literal") return JSON.stringify(descriptor.value);
+    if (kind === "oneOf") return descriptor.values.map((v) => JSON.stringify(v)).join(" | ");
+    if (kind === "arrayOf") return `Array<${formatDescriptor(descriptor.item)}>`;
+    if (kind === "optional") return `${formatDescriptor(descriptor.inner)}?`;
+    if (kind === "nullable") return `${formatDescriptor(descriptor.inner)} | null`;
+    if (kind === "discriminatedUnion") return `DiscriminatedUnion<${descriptor.tagKey}>`;
+    if (kind === "lazy") return "LazySchema";
+    if (kind === "refine") return descriptor.label || formatDescriptor(descriptor.base);
+  }
+  if (isPlainObject(descriptor)) {
+    if ("promise" in descriptor) return `Promise<${formatDescriptor(descriptor.promise)}>`;
+    if ("resolves" in descriptor) return `Promise<${formatDescriptor(descriptor.resolves)}>`;
+    if (typeof descriptor.test === "function") return descriptor.label || "CustomPredicate";
+    return "object";
+  }
+  return String(descriptor);
 }
 var BUILTIN_PREDICATES = /* @__PURE__ */ new Map([
   ["any", () => true],
@@ -130,35 +236,7 @@ var BUILTIN_PREDICATES = /* @__PURE__ */ new Map([
   ["Error", (v) => v instanceof Error]
 ]);
 var COMPILED_STRING_CACHE = /* @__PURE__ */ new Map();
-function isValidTypeDescriptor(descriptor) {
-  if (typeof descriptor === "function") return true;
-  if (Array.isArray(descriptor)) {
-    return descriptor.length > 0 && descriptor.every(isValidTypeDescriptor);
-  }
-  if (isPlainObject(descriptor)) {
-    if ("promise" in descriptor) return isValidTypeDescriptor(descriptor.promise);
-    if ("resolves" in descriptor) return isValidTypeDescriptor(descriptor.resolves);
-    if (typeof descriptor.test === "function") return true;
-    return false;
-  }
-  if (typeof descriptor !== "string") return false;
-  const trimmed = descriptor.trim();
-  if (!trimmed) return false;
-  const promiseInner = parsePromiseInnerDescriptor(trimmed);
-  if (promiseInner !== null) return isValidTypeDescriptor(promiseInner);
-  if (trimmed.includes("|")) {
-    const parts = trimmed.split("|").map((p) => p.trim());
-    return parts.length > 0 && parts.every(isValidTypeDescriptor);
-  }
-  if (trimmed.endsWith("?") && trimmed.length > 1) {
-    return isValidTypeDescriptor(trimmed.slice(0, -1).trim());
-  }
-  if (trimmed.endsWith("[]") && trimmed.length > 2) {
-    return isValidTypeDescriptor(trimmed.slice(0, -2).trim());
-  }
-  return BUILTIN_PREDICATES.has(trimmed);
-}
-function compileValidator(descriptor) {
+function compileBasicValidator(descriptor) {
   if (typeof descriptor === "string") {
     const cached = COMPILED_STRING_CACHE.get(descriptor);
     if (cached) return cached;
@@ -167,39 +245,47 @@ function compileValidator(descriptor) {
     const direct = BUILTIN_PREDICATES.get(trimmed);
     if (direct) {
       fn = direct;
-    } else if (parsePromiseInnerDescriptor(trimmed) !== null) {
-      fn = isPromiseLike;
-    } else if (trimmed.includes("|")) {
-      const checks = trimmed.split("|").map((p) => compileValidator(p.trim()));
-      const len = checks.length;
-      if (len === 2) {
-        const [c0, c1] = checks;
-        fn = (v) => c0(v) || c1(v);
-      } else if (len === 3) {
-        const [c0, c1, c2] = checks;
-        fn = (v) => c0(v) || c1(v) || c2(v);
-      } else {
-        fn = (v) => {
-          for (let i = 0; i < len; i++) {
-            if (checks[i](v)) return true;
-          }
-          return false;
-        };
-      }
-    } else if (trimmed.endsWith("?") && trimmed.length > 1) {
-      const inner = compileValidator(trimmed.slice(0, -1).trim());
-      fn = (v) => v === void 0 || inner(v);
-    } else if (trimmed.endsWith("[]") && trimmed.length > 2) {
-      const elem = compileValidator(trimmed.slice(0, -2).trim());
-      fn = (v) => {
-        if (!Array.isArray(v)) return false;
-        for (let i = 0, n = v.length; i < n; i++) {
-          if (!elem(v[i])) return false;
-        }
-        return true;
-      };
     } else {
-      fn = () => false;
+      const unionParts = splitTopLevelUnion(trimmed);
+      if (unionParts !== null) {
+        const checks = unionParts.map(compileBasicValidator);
+        const len = checks.length;
+        if (len === 2) {
+          const [c0, c1] = checks;
+          fn = (v) => c0(v) || c1(v);
+        } else if (len === 3) {
+          const [c0, c1, c2] = checks;
+          fn = (v) => c0(v) || c1(v) || c2(v);
+        } else {
+          fn = (v) => {
+            for (let i = 0; i < len; i++) {
+              if (checks[i](v)) return true;
+            }
+            return false;
+          };
+        }
+      } else {
+        const unwrapped = unwrapOuterParens(trimmed);
+        if (unwrapped !== null) {
+          fn = compileBasicValidator(unwrapped);
+        } else if (trimmed.endsWith("?") && trimmed.length > 1) {
+          const inner = compileBasicValidator(trimmed.slice(0, -1).trim());
+          fn = (v) => v === void 0 || inner(v);
+        } else if (trimmed.endsWith("[]") && trimmed.length > 2) {
+          const elem = compileBasicValidator(trimmed.slice(0, -2).trim());
+          fn = (v) => {
+            if (!Array.isArray(v)) return false;
+            for (let i = 0, n = v.length; i < n; i++) {
+              if (!elem(v[i])) return false;
+            }
+            return true;
+          };
+        } else if (parsePromiseInnerDescriptor(trimmed) !== null) {
+          fn = isPromiseLike;
+        } else {
+          fn = () => false;
+        }
+      }
     }
     if (COMPILED_STRING_CACHE.size < 512) {
       COMPILED_STRING_CACHE.set(descriptor, fn);
@@ -225,7 +311,7 @@ function compileValidator(descriptor) {
     return (v) => v instanceof descriptor;
   }
   if (Array.isArray(descriptor)) {
-    const checks = descriptor.map(compileValidator);
+    const checks = descriptor.map(compileBasicValidator);
     const len = checks.length;
     if (len === 2) {
       const [c0, c1] = checks;
@@ -245,43 +331,331 @@ function compileValidator(descriptor) {
       return (v) => Boolean(predicate(v));
     }
   }
-  return () => false;
+  return null;
 }
-function handleViolation(error, policy, context) {
-  const effective = policy || GLOBAL_CONFIG.onViolation;
-  if (effective === "throw") {
-    throw error;
+
+// src/validators.js
+function defineContract(schema) {
+  return schema;
+}
+function literal(value) {
+  return Object.freeze({
+    [SCHEMA_KIND]: "literal",
+    value,
+    label: JSON.stringify(value)
+  });
+}
+function oneOf(values) {
+  if (!Array.isArray(values) || values.length === 0) {
+    throw new TypeError("[ProtectJS] oneOf(values) requires a non-empty array of allowed values.");
   }
-  if (effective === "warn") {
-    if (typeof console !== "undefined" && typeof console.warn === "function") {
-      console.warn(error.message, context || "");
+  const frozenValues = Object.freeze([...values]);
+  return Object.freeze({
+    [SCHEMA_KIND]: "oneOf",
+    values: frozenValues,
+    valueSet: new Set(frozenValues),
+    label: frozenValues.map((v) => JSON.stringify(v)).join(" | ")
+  });
+}
+function arrayOf(itemSchema) {
+  return Object.freeze({
+    [SCHEMA_KIND]: "arrayOf",
+    item: itemSchema,
+    label: `Array<${formatDescriptor(itemSchema)}>`
+  });
+}
+function optional(innerSchema) {
+  return Object.freeze({
+    [SCHEMA_KIND]: "optional",
+    inner: innerSchema,
+    label: `${formatDescriptor(innerSchema)}?`
+  });
+}
+function nullable(innerSchema) {
+  return Object.freeze({
+    [SCHEMA_KIND]: "nullable",
+    inner: innerSchema,
+    label: `${formatDescriptor(innerSchema)} | null`
+  });
+}
+function discriminatedUnion(tagKey, variants) {
+  if (typeof tagKey !== "string" || !tagKey) {
+    throw new TypeError("[ProtectJS] discriminatedUnion(tagKey, variants) requires a non-empty tagKey string.");
+  }
+  if (!isPlainObject(variants) || Object.keys(variants).length === 0) {
+    throw new TypeError("[ProtectJS] discriminatedUnion(tagKey, variants) requires a non-empty variants map.");
+  }
+  const variantKeys = Object.keys(variants);
+  return Object.freeze({
+    [SCHEMA_KIND]: "discriminatedUnion",
+    tagKey,
+    variants: Object.freeze({ ...variants }),
+    label: `DiscriminatedUnion<${tagKey}: ${variantKeys.join(" | ")}>`
+  });
+}
+function lazy(factory) {
+  if (typeof factory !== "function") {
+    throw new TypeError("[ProtectJS] lazy(factory) requires a schema factory function.");
+  }
+  return Object.freeze({
+    [SCHEMA_KIND]: "lazy",
+    factory,
+    label: "LazySchema"
+  });
+}
+function refine(baseSchema, predicate, label) {
+  if (typeof predicate !== "function") {
+    throw new TypeError("[ProtectJS] refine(baseSchema, predicate, label) requires a predicate function.");
+  }
+  return Object.freeze({
+    [SCHEMA_KIND]: "refine",
+    base: baseSchema,
+    predicate,
+    label: label || `${formatDescriptor(baseSchema)} (refined)`
+  });
+}
+function pattern(regex, label) {
+  if (!(regex instanceof RegExp)) {
+    throw new TypeError("[ProtectJS] pattern(regex) requires a RegExp instance.");
+  }
+  return refine("string", (v) => regex.test(v), label || `string matching ${regex}`);
+}
+function range(min, max, label) {
+  return refine(
+    "number",
+    (v) => (min === void 0 || v >= min) && (max === void 0 || v <= max),
+    label || `number[${min ?? "-Inf"}..${max ?? "+Inf"}]`
+  );
+}
+function minLength(min, label) {
+  return refine(
+    "string|array",
+    (v) => v.length >= min,
+    label || `length >= ${min}`
+  );
+}
+function maxLength(max, label) {
+  return refine(
+    "string|array",
+    (v) => v.length <= max,
+    label || `length <= ${max}`
+  );
+}
+var SIMPLE_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+function email(label = "email") {
+  return refine("string", (v) => SIMPLE_EMAIL_RE.test(v), label);
+}
+function isValidTypeDescriptor(descriptor) {
+  if (typeof descriptor === "function") return true;
+  if (Array.isArray(descriptor)) {
+    return descriptor.length > 0 && descriptor.every(isValidTypeDescriptor);
+  }
+  if (isCombinator(descriptor)) {
+    const kind = descriptor[SCHEMA_KIND];
+    if (kind === "literal" || kind === "oneOf" || kind === "lazy") return true;
+    if (kind === "arrayOf") return isValidSchemaNode(descriptor.item);
+    if (kind === "optional" || kind === "nullable") return isValidSchemaNode(descriptor.inner);
+    if (kind === "refine") return isValidSchemaNode(descriptor.base);
+    if (kind === "discriminatedUnion") {
+      return Object.values(descriptor.variants).every(isValidSchemaNode);
     }
-    return { handled: true, fallback: context?.fallback };
+    return false;
   }
-  if (effective === "silent") {
-    return { handled: true, fallback: context?.fallback };
+  if (isPlainObject(descriptor)) {
+    if ("promise" in descriptor) return isValidTypeDescriptor(descriptor.promise);
+    if ("resolves" in descriptor) return isValidTypeDescriptor(descriptor.resolves);
+    if (typeof descriptor.test === "function") return true;
+    return false;
   }
-  if (typeof effective === "function") {
-    const customFallback = effective(error, context);
-    return {
-      handled: true,
-      fallback: customFallback !== void 0 ? customFallback : context?.fallback
+  if (typeof descriptor !== "string") return false;
+  const trimmed = descriptor.trim();
+  if (!trimmed) return false;
+  const unionParts = splitTopLevelUnion(trimmed);
+  if (unionParts !== null) {
+    return unionParts.length > 0 && unionParts.every(isValidTypeDescriptor);
+  }
+  const unwrapped = unwrapOuterParens(trimmed);
+  if (unwrapped !== null) {
+    return isValidTypeDescriptor(unwrapped);
+  }
+  if (trimmed.endsWith("?") && trimmed.length > 1) {
+    return isValidTypeDescriptor(trimmed.slice(0, -1).trim());
+  }
+  if (trimmed.endsWith("[]") && trimmed.length > 2) {
+    return isValidTypeDescriptor(trimmed.slice(0, -2).trim());
+  }
+  const promiseInner = parsePromiseInnerDescriptor(trimmed);
+  if (promiseInner !== null) return isValidTypeDescriptor(promiseInner);
+  return BUILTIN_PREDICATES.has(trimmed);
+}
+function isValidSchemaNode(node) {
+  if (isValidTypeDescriptor(node)) return true;
+  if (isPlainObject(node)) {
+    return Object.values(node).every(isValidSchemaNode);
+  }
+  return false;
+}
+function compileValidator(descriptor) {
+  if (isCombinator(descriptor)) {
+    const compiled = compileSchema(descriptor);
+    return (v) => compiled(v).ok;
+  }
+  if (Array.isArray(descriptor)) {
+    const checks = descriptor.map(compileValidator);
+    const len = checks.length;
+    if (len === 2) {
+      const [c0, c1] = checks;
+      return (v) => c0(v) || c1(v);
+    }
+    return (v) => {
+      for (let i = 0; i < len; i++) {
+        if (checks[i](v)) return true;
+      }
+      return false;
     };
   }
-  throw error;
+  const basic = compileBasicValidator(descriptor);
+  if (basic !== null) return basic;
+  if (isPlainObject(descriptor)) {
+    const compiled = compileSchema(descriptor);
+    return (v) => compiled(v).ok;
+  }
+  return () => false;
+}
+function failIssue(schemaName, path, expected, value, customMessage) {
+  const received = describeValueType(value);
+  const message = customMessage || (path ? `[ProtectJS] ${schemaName}: field "${path}" must be "${expected}", received "${received}".` : `[ProtectJS] ${schemaName}: expected "${expected}", received "${received}".`);
+  return {
+    ok: false,
+    error: new TypeError(message),
+    issues: [{ path, expected, received, message }]
+  };
 }
 function compileSchema(schema, schemaName = "BoundarySchema") {
-  if (!isPlainObject(schema)) {
+  if (isCombinator(schema)) {
+    const kind = schema[SCHEMA_KIND];
+    if (kind === "literal") {
+      const expectedVal = schema.value;
+      const expectedLabel = schema.label;
+      return function validateLiteral(value) {
+        if (Object.is(value, expectedVal)) return { ok: true, data: value };
+        return failIssue(schemaName, "", expectedLabel, value);
+      };
+    }
+    if (kind === "oneOf") {
+      const set = schema.valueSet;
+      const expectedLabel = schema.label;
+      return function validateOneOf(value) {
+        if (set.has(value)) return { ok: true, data: value };
+        return failIssue(schemaName, "", expectedLabel, value);
+      };
+    }
+    if (kind === "optional") {
+      const inner = compileSchema(schema.inner, schemaName);
+      return function validateOptional(value) {
+        if (value === void 0) return { ok: true, data: void 0 };
+        return inner(value);
+      };
+    }
+    if (kind === "nullable") {
+      const inner = compileSchema(schema.inner, schemaName);
+      return function validateNullable(value) {
+        if (value === null) return { ok: true, data: null };
+        return inner(value);
+      };
+    }
+    if (kind === "arrayOf") {
+      const itemValidator = compileSchema(schema.item, `${schemaName}[]`);
+      const expectedLabel = schema.label;
+      return function validateArrayOf(value) {
+        if (!Array.isArray(value)) {
+          return failIssue(schemaName, "", expectedLabel, value);
+        }
+        let issues = null;
+        for (let i = 0, n = value.length; i < n; i++) {
+          const res = itemValidator(value[i]);
+          if (!res.ok) {
+            if (!issues) issues = [];
+            for (let j = 0; j < res.issues.length; j++) {
+              const sub = res.issues[j];
+              issues.push({
+                ...sub,
+                path: sub.path ? `[${i}].${sub.path}` : `[${i}]`
+              });
+            }
+          }
+        }
+        if (issues) {
+          return { ok: false, error: new TypeError(issues[0].message), issues };
+        }
+        return { ok: true, data: value };
+      };
+    }
+    if (kind === "discriminatedUnion") {
+      const tagKey = schema.tagKey;
+      const variantMap = /* @__PURE__ */ new Map();
+      const variantNames = Object.keys(schema.variants);
+      for (let i = 0; i < variantNames.length; i++) {
+        const tag = variantNames[i];
+        variantMap.set(tag, compileSchema(schema.variants[tag], `${schemaName}<${tag}>`));
+      }
+      const allowedStr = variantNames.map((v) => JSON.stringify(v)).join(" | ");
+      return function validateDiscriminatedUnion(input) {
+        if (typeof input !== "object" || input === null || Array.isArray(input)) {
+          return failIssue(schemaName, "", schema.label, input);
+        }
+        const tag = input[tagKey];
+        const branch = variantMap.get(tag);
+        if (!branch) {
+          return failIssue(
+            schemaName,
+            tagKey,
+            allowedStr,
+            tag,
+            `[ProtectJS] ${schemaName}: invalid discriminator "${tagKey}" (expected ${allowedStr}, received "${describeValueType(tag)}").`
+          );
+        }
+        return branch(input);
+      };
+    }
+    if (kind === "lazy") {
+      let resolved = null;
+      return function validateLazy(value) {
+        if (resolved === null) {
+          resolved = compileSchema(schema.factory(), schemaName);
+        }
+        return resolved(value);
+      };
+    }
+    if (kind === "refine") {
+      const baseValidator = compileSchema(schema.base, schemaName);
+      const pred = schema.predicate;
+      const label = schema.label;
+      return function validateRefine(value) {
+        const res = baseValidator(value);
+        if (!res.ok) return res;
+        if (!pred(value)) {
+          return failIssue(
+            schemaName,
+            "",
+            label,
+            value,
+            `[ProtectJS] ${schemaName}: value failed refinement "${label}".`
+          );
+        }
+        return res;
+      };
+    }
+  }
+  if (!isPlainObject(schema) || "promise" in schema || "resolves" in schema || typeof schema.test === "function") {
+    if (!isValidTypeDescriptor(schema)) {
+      throw new TypeError(`[ProtectJS] ${schemaName} has an invalid type descriptor: "${formatDescriptor(schema)}".`);
+    }
     const singleCheck = compileValidator(schema);
     const expected = formatDescriptor(schema);
     return function validateSingle(value) {
       if (singleCheck(value)) return { ok: true, data: value };
-      const msg = `[ProtectJS] ${schemaName}: expected "${expected}", received "${describeValueType(value)}".`;
-      return {
-        ok: false,
-        error: new TypeError(msg),
-        issues: [{ path: "", expected, received: describeValueType(value), message: msg }]
-      };
+      return failIssue(schemaName, "", expected, value);
     };
   }
   const keys = Object.keys(schema);
@@ -293,11 +667,12 @@ function compileSchema(schema, schemaName = "BoundarySchema") {
   for (let i = 0; i < len; i++) {
     const k = keys[i];
     const def = schema[k];
-    if (isPlainObject(def) && !("promise" in def) && !("resolves" in def) && typeof def.test !== "function") {
+    const isComplex = isCombinator(def) || isPlainObject(def) && !("promise" in def) && !("resolves" in def) && typeof def.test !== "function";
+    if (isComplex) {
       nestedSchemas[i] = compileSchema(def, `${schemaName}.${k}`);
       validators[i] = null;
-      expectedLabels[i] = "object";
-      optionalFlags[i] = false;
+      expectedLabels[i] = formatDescriptor(def);
+      optionalFlags[i] = isCombinator(def) && def[SCHEMA_KIND] === "optional";
     } else {
       if (!isValidTypeDescriptor(def)) {
         throw new TypeError(`[ProtectJS] ${schemaName}.${k} has an invalid type descriptor: "${formatDescriptor(def)}".`);
@@ -311,12 +686,7 @@ function compileSchema(schema, schemaName = "BoundarySchema") {
   }
   return function validateObject(input) {
     if (typeof input !== "object" || input === null || Array.isArray(input)) {
-      const msg = `[ProtectJS] ${schemaName}: expected plain object, received "${describeValueType(input)}".`;
-      return {
-        ok: false,
-        error: new TypeError(msg),
-        issues: [{ path: "", expected: "object", received: describeValueType(input), message: msg }]
-      };
+      return failIssue(schemaName, "", "object", input);
     }
     let issues = null;
     for (let i = 0; i < len; i++) {
@@ -324,15 +694,14 @@ function compileSchema(schema, schemaName = "BoundarySchema") {
       const val = input[k];
       const nested = nestedSchemas[i];
       if (nested !== null) {
+        if (val === void 0 && optionalFlags[i]) continue;
         const res = nested(val);
         if (!res.ok) {
           if (!issues) issues = [];
           for (let j = 0; j < res.issues.length; j++) {
             const sub = res.issues[j];
-            issues.push({
-              ...sub,
-              path: sub.path ? `${k}.${sub.path}` : k
-            });
+            const subPath = sub.path ? sub.path.charCodeAt(0) === 91 ? `${k}${sub.path}` : `${k}.${sub.path}` : k;
+            issues.push({ ...sub, path: subPath });
           }
         }
         continue;
@@ -390,6 +759,8 @@ function createBoundary(schema, handler, options = {}) {
     return handler.call(this, result.data, ...rest);
   };
 }
+
+// src/signals.js
 var ProtectSignalImpl = class {
   constructor(initialValue, check, expected, policy, label) {
     this._v = initialValue;
@@ -476,7 +847,7 @@ var ProtectSignalImpl = class {
   }
 };
 function createSignal(initialValue, typeDescriptor = null, options = null) {
-  const check = typeDescriptor ? compileValidator(typeDescriptor) : null;
+  const check = typeDescriptor ? compileBasicValidator(typeDescriptor) || (() => false) : null;
   const expected = typeDescriptor ? typeof typeDescriptor === "string" ? typeDescriptor : formatDescriptor(typeDescriptor) : null;
   const policy = options?.onViolation || GLOBAL_CONFIG.onViolation;
   const label = options?.name || "Signal";
@@ -488,6 +859,34 @@ function createSignal(initialValue, typeDescriptor = null, options = null) {
     );
   }
   return new ProtectSignalImpl(initialValue, check, expected, policy, label);
+}
+function createComputed(deps, computeFn, typeDescriptor = null, options = null) {
+  if (!Array.isArray(deps) || typeof computeFn !== "function") {
+    throw new TypeError("[ProtectJS] createComputed(deps, computeFn) requires an array of signals and a compute function.");
+  }
+  const derived = createSignal(computeFn(), typeDescriptor, {
+    name: options?.name || "Computed",
+    onViolation: options?.onViolation
+  });
+  const unsubs = new Array(deps.length);
+  const recompute = () => {
+    derived.set(computeFn());
+  };
+  for (let i = 0; i < deps.length; i++) {
+    unsubs[i] = deps[i].subscribe(recompute);
+  }
+  return {
+    get: () => derived.get(),
+    peek: () => derived.peek(),
+    get version() {
+      return derived.version;
+    },
+    subscribe: (listener) => derived.subscribe(listener),
+    dispose() {
+      for (let i = 0; i < unsubs.length; i++) unsubs[i]();
+    },
+    toJSON: () => derived.peek()
+  };
 }
 function createReactiveStore(initialState, schema = null, options = {}) {
   if (!isPlainObject(initialState)) {
@@ -509,7 +908,7 @@ function createReactiveStore(initialState, schema = null, options = {}) {
     state[k] = initialState[k];
     if (!isProtectedKey(k)) publicKeys.push(k);
     if (schema && Object.prototype.hasOwnProperty.call(schema, k)) {
-      validators[k] = compileValidator(schema[k]);
+      validators[k] = compileBasicValidator(schema[k]) || (() => false);
       expectedLabels[k] = formatDescriptor(schema[k]);
       if (!validators[k](initialState[k])) {
         handleViolation(
@@ -623,24 +1022,10 @@ function createReactiveStore(initialState, schema = null, options = {}) {
     }
   };
 }
-function toPlain(instance) {
-  if (instance === null || typeof instance !== "object") return instance;
-  const raw = instance[RAW_TARGET_SYMBOL] || instance;
-  const out = {};
-  const keys = Object.keys(raw);
-  for (let i = 0, n = keys.length; i < n; i++) {
-    const k = keys[i];
-    if (!isProtectedKey(k)) {
-      const val = raw[k];
-      if (typeof val !== "function") {
-        out[k] = val;
-      }
-    }
-  }
-  return out;
-}
 
 // src/protect.js
+var INHERITED_INTERFACE_SYMBOL = Symbol.for("protectjs.inheritedInterface");
+var PROTECT_WRAPPERS = /* @__PURE__ */ new WeakSet();
 function getPropertyDescriptor(obj, prop) {
   let current = obj;
   while (current !== null && current !== void 0) {
@@ -650,6 +1035,18 @@ function getPropertyDescriptor(obj, prop) {
   }
   return void 0;
 }
+function mergeInheritedInterface(rawTarget) {
+  const inherited = rawTarget[INHERITED_INTERFACE_SYMBOL];
+  const own = rawTarget.__Interface__;
+  if (inherited && isPlainObject(inherited)) {
+    delete rawTarget[INHERITED_INTERFACE_SYMBOL];
+    if (own === void 0) return inherited;
+    if (isPlainObject(own)) {
+      return { ...inherited, ...own };
+    }
+  }
+  return own;
+}
 function freezeInterfaceSchema(rawInterface, className) {
   if (rawInterface === void 0) return null;
   if (!isPlainObject(rawInterface)) {
@@ -657,7 +1054,7 @@ function freezeInterfaceSchema(rawInterface, className) {
   }
   const frozen = /* @__PURE__ */ Object.create(null);
   for (const [memberName, memberSpec] of Object.entries(rawInterface)) {
-    if (isPlainObject(memberSpec)) {
+    if (isPlainObject(memberSpec) && !("promise" in memberSpec) && !("resolves" in memberSpec) && typeof memberSpec.test !== "function" && !isValidTypeDescriptor(memberSpec)) {
       const clonedSpec = /* @__PURE__ */ Object.create(null);
       for (const [key, val] of Object.entries(memberSpec)) {
         if (key === "__before" || key === "__after") {
@@ -857,7 +1254,7 @@ function compileMethodContract(className, methodName, spec, method, violationPol
     return null;
   }
   function finalizeReturnFast(rawTarget, result, callParam0) {
-    if ((methodIsAsync || isPromiseLike(result)) && isPromiseLike(result)) {
+    if (isPromiseLike(result)) {
       if (hasReturnContract) {
         if (promiseInnerCheck !== null) {
           return result.then((resolved) => {
@@ -934,7 +1331,7 @@ function compileMethodContract(className, methodName, spec, method, violationPol
       }
       const result = method.apply(rawTarget, args);
       if (hasReturnContract) {
-        if (isPromiseLike(result)) {
+        if (result !== null && (typeof result === "object" || typeof result === "function") && typeof result.then === "function") {
           return finalizeReturnFast(rawTarget, result, args[0]);
         }
         if (!returnCheck(result)) {
@@ -1019,31 +1416,87 @@ function __Protect__(allowExtend = false, BaseClass, options = {}) {
       }
     }
     Object.defineProperty(LockedFastClass, "name", { value: className, configurable: true });
+    PROTECT_WRAPPERS.add(LockedFastClass);
     return LockedFastClass;
   }
   if (mode === "fast" || mode === "boundary") {
     class FastProtectedClass extends BaseClass {
       constructor(...args) {
-        if (!allowExtend && new.target !== FastProtectedClass) {
+        const nt = new.target;
+        if (!allowExtend && nt !== FastProtectedClass) {
           throw new TypeError(`[ProtectJS] Class "${className}" is locked and cannot be extended.`);
         }
         super(...args);
         const rawTarget = this;
-        const interfaceSpec = freezeInterfaceSchema(rawTarget.__Interface__, className);
-        const debugEnabled = rawTarget.__Debug__ === true;
-        const vault = /* @__PURE__ */ Object.create(null);
-        const ownNames = Object.getOwnPropertyNames(rawTarget);
-        for (let i = 0; i < ownNames.length; i++) {
-          const k = ownNames[i];
-          if (isProtectedKey(k)) {
-            vault[k] = rawTarget[k];
-            Object.defineProperty(rawTarget, k, {
-              value: k === "__Interface__" && interfaceSpec !== null ? interfaceSpec : rawTarget[k],
-              writable: k !== "__Interface__",
+        if (nt !== FastProtectedClass && PROTECT_WRAPPERS.has(nt)) {
+          const merged = mergeInheritedInterface(rawTarget);
+          if (merged && isPlainObject(merged)) {
+            Object.defineProperty(rawTarget, INHERITED_INTERFACE_SYMBOL, {
+              value: merged,
+              writable: true,
               enumerable: false,
               configurable: true
             });
           }
+          return rawTarget;
+        }
+        const mergedInterface = mergeInheritedInterface(rawTarget);
+        const interfaceSpec = freezeInterfaceSchema(mergedInterface, className);
+        const debugEnabled = rawTarget.__Debug__ === true;
+        const vault = /* @__PURE__ */ Object.create(null);
+        let internalDepth = 0;
+        const runInternal = (fn, callArgs) => {
+          internalDepth++;
+          try {
+            const res = fn.apply(rawTarget, callArgs);
+            if (res !== null && (typeof res === "object" || typeof res === "function") && typeof res.then === "function") {
+              let released = false;
+              const release = () => {
+                if (!released) {
+                  released = true;
+                  internalDepth--;
+                }
+              };
+              res.then(release, release);
+              return res;
+            }
+            internalDepth--;
+            return res;
+          } catch (err) {
+            internalDepth--;
+            throw err;
+          }
+        };
+        const ownNames = Object.getOwnPropertyNames(rawTarget);
+        for (let i = 0; i < ownNames.length; i++) {
+          const k = ownNames[i];
+          if (!isProtectedKey(k)) continue;
+          const isInterfaceKey = k === "__Interface__";
+          vault[k] = isInterfaceKey && interfaceSpec !== null ? interfaceSpec : rawTarget[k];
+          Object.defineProperty(rawTarget, k, {
+            enumerable: false,
+            configurable: true,
+            get() {
+              if (internalDepth === 0) {
+                const err = new ReferenceError(
+                  `[ProtectJS] Protected property or method "${k}" on "${className}" cannot be accessed from outside its class execution context.`
+                );
+                return handleViolation(err, violationPolicy, { kind: "access", className, prop: k }).fallback;
+              }
+              return vault[k];
+            },
+            set(nextVal) {
+              if (internalDepth === 0) {
+                const err = new ReferenceError(
+                  `[ProtectJS] Protected property or method "${k}" on "${className}" cannot be modified from outside its class execution context.`
+                );
+                handleViolation(err, violationPolicy, { kind: "mutation", className, prop: k });
+                return;
+              }
+              if (isInterfaceKey) return;
+              vault[k] = nextVal;
+            }
+          });
         }
         PROTECTED_VAULT.set(rawTarget, vault);
         if (debugEnabled && typeof console !== "undefined" && typeof console.info === "function") {
@@ -1056,25 +1509,112 @@ function __Protect__(allowExtend = false, BaseClass, options = {}) {
             Interface: interfaceSpec ? Object.freeze(Object.keys(interfaceSpec)) : Object.freeze([])
           });
         }
-        if (interfaceSpec !== null) {
-          for (const prop of Object.keys(interfaceSpec)) {
-            const spec = interfaceSpec[prop];
-            if (!isPlainObject(spec)) continue;
-            if (mode === "boundary" && spec.__boundary !== true) continue;
-            const desc = getPropertyDescriptor(rawTarget, prop);
-            if (desc && typeof desc.value === "function") {
-              const compiled = compileMethodContract(className, prop, spec, desc.value, violationPolicy);
+        const handledProps = /* @__PURE__ */ new Set();
+        let proto = Object.getPrototypeOf(rawTarget);
+        while (proto && proto !== Object.prototype) {
+          const names = Object.getOwnPropertyNames(proto);
+          for (let i = 0; i < names.length; i++) {
+            const prop = names[i];
+            if (prop === "constructor" || handledProps.has(prop)) continue;
+            handledProps.add(prop);
+            const desc = Object.getOwnPropertyDescriptor(proto, prop);
+            if (!desc) continue;
+            if (isProtectedKey(prop)) {
+              if (typeof desc.value === "function") {
+                const origMethod = desc.value;
+                Object.defineProperty(rawTarget, prop, {
+                  enumerable: false,
+                  configurable: true,
+                  writable: false,
+                  value: function(...callArgs) {
+                    if (internalDepth === 0) {
+                      const err = new ReferenceError(
+                        `[ProtectJS] Protected property or method "${prop}" on "${className}" cannot be accessed from outside its class execution context.`
+                      );
+                      return handleViolation(err, violationPolicy, { kind: "access", className, prop }).fallback;
+                    }
+                    return origMethod.apply(rawTarget, callArgs);
+                  }
+                });
+              }
+              continue;
+            }
+            if (typeof desc.get === "function" || typeof desc.set === "function") {
+              const memberSpec = interfaceSpec && prop in interfaceSpec ? interfaceSpec[prop] : null;
+              const enforceContract = memberSpec !== null && (mode === "fast" || isPlainObject(memberSpec) && memberSpec.__boundary === true);
+              const getExpected = enforceContract ? isPlainObject(memberSpec) && !("promise" in memberSpec) && !("resolves" in memberSpec) && typeof memberSpec.test !== "function" && !isValidTypeDescriptor(memberSpec) ? memberSpec.__return : memberSpec : void 0;
+              const setExpected = enforceContract ? isPlainObject(memberSpec) && !("promise" in memberSpec) && !("resolves" in memberSpec) && typeof memberSpec.test !== "function" && !isValidTypeDescriptor(memberSpec) ? memberSpec.value ?? memberSpec.__return : memberSpec : void 0;
+              const getCheck = getExpected !== void 0 ? compileValidator(getExpected) : null;
+              const getLabel = getExpected !== void 0 ? formatDescriptor(getExpected) : null;
+              const setCheck = setExpected !== void 0 ? compileValidator(setExpected) : null;
+              const setLabel = setExpected !== void 0 ? formatDescriptor(setExpected) : null;
+              const origGet = desc.get;
+              const origSet = desc.set;
               Object.defineProperty(rawTarget, prop, {
-                value: function(...callArgs) {
-                  return compiled(rawTarget, callArgs);
-                },
-                writable: false,
-                enumerable: false,
-                configurable: false
+                enumerable: desc.enumerable,
+                configurable: true,
+                get: origGet ? function() {
+                  const val = runInternal(origGet, []);
+                  if (getCheck && !getCheck(val)) {
+                    const err = new TypeError(
+                      `[ProtectJS] ${className} getter "${prop}" must return type "${getLabel}", received "${describeValueType(val)}".`
+                    );
+                    return handleViolation(err, violationPolicy, { kind: "getter", className, prop }).fallback;
+                  }
+                  return val;
+                } : void 0,
+                set: origSet ? function(val) {
+                  if (setCheck && !setCheck(val)) {
+                    const err = new TypeError(
+                      `[ProtectJS] ${className} setter "${prop}" expects type "${setLabel}", received "${describeValueType(val)}".`
+                    );
+                    handleViolation(err, violationPolicy, { kind: "setter", className, prop });
+                    return;
+                  }
+                  runInternal(origSet, [val]);
+                } : function() {
+                  const err = new TypeError(
+                    `[ProtectJS] Cannot assign to read-only property "${prop}" on "${className}".`
+                  );
+                  handleViolation(err, violationPolicy, { kind: "readonly", className, prop });
+                }
               });
+              continue;
+            }
+            if (typeof desc.value === "function") {
+              const origMethod = desc.value;
+              const spec = interfaceSpec && prop in interfaceSpec && isPlainObject(interfaceSpec[prop]) && !isValidTypeDescriptor(interfaceSpec[prop]) ? interfaceSpec[prop] : null;
+              const shouldValidate = spec !== null && (mode === "fast" || spec.__boundary === true);
+              if (shouldValidate) {
+                const compiled = compileMethodContract(className, prop, spec, origMethod, violationPolicy);
+                Object.defineProperty(rawTarget, prop, {
+                  value: function(...callArgs) {
+                    return runInternal(() => compiled(rawTarget, callArgs), []);
+                  },
+                  writable: false,
+                  enumerable: false,
+                  configurable: false
+                });
+              } else {
+                Object.defineProperty(rawTarget, prop, {
+                  value: function(...callArgs) {
+                    return runInternal(origMethod, callArgs);
+                  },
+                  writable: false,
+                  enumerable: false,
+                  configurable: false
+                });
+              }
             }
           }
+          proto = Object.getPrototypeOf(proto);
         }
+        Object.defineProperty(rawTarget, "__v_skip", {
+          value: true,
+          writable: false,
+          enumerable: false,
+          configurable: false
+        });
         if (typeof rawTarget.toJSON !== "function") {
           Object.defineProperty(rawTarget, "toJSON", {
             value() {
@@ -1091,13 +1631,28 @@ function __Protect__(allowExtend = false, BaseClass, options = {}) {
       }
     }
     Object.defineProperty(FastProtectedClass, "name", { value: className, configurable: true });
+    PROTECT_WRAPPERS.add(FastProtectedClass);
     return FastProtectedClass;
   }
   class ProtectedClass extends BaseClass {
     constructor(...args) {
       super(...args);
       const rawTarget = this;
-      const interfaceSpec = freezeInterfaceSchema(rawTarget.__Interface__, className);
+      const nt = new.target;
+      if (nt !== ProtectedClass && nt !== ProxiedClass && PROTECT_WRAPPERS.has(nt)) {
+        const merged = mergeInheritedInterface(rawTarget);
+        if (merged && isPlainObject(merged)) {
+          Object.defineProperty(rawTarget, INHERITED_INTERFACE_SYMBOL, {
+            value: merged,
+            writable: true,
+            enumerable: false,
+            configurable: true
+          });
+        }
+        return rawTarget;
+      }
+      const mergedInterface = mergeInheritedInterface(rawTarget);
+      const interfaceSpec = freezeInterfaceSchema(mergedInterface, className);
       const debugEnabled = rawTarget.__Debug__ === true;
       const protectedMeta = collectProtectedMetadata(rawTarget, BaseClass);
       if (interfaceSpec !== null) {
@@ -1120,14 +1675,15 @@ function __Protect__(allowExtend = false, BaseClass, options = {}) {
       const setterChecks = interfaceSpec ? /* @__PURE__ */ new Map() : null;
       if (interfaceSpec) {
         for (const [k, memberSpec] of Object.entries(interfaceSpec)) {
-          const getExpected = isPlainObject(memberSpec) ? memberSpec.__return : memberSpec;
+          const isContractObj = isPlainObject(memberSpec) && !isValidTypeDescriptor(memberSpec);
+          const getExpected = isContractObj ? memberSpec.__return : memberSpec;
           if (getExpected !== void 0) {
             getterChecks.set(k, {
               check: compileValidator(getExpected),
               label: formatDescriptor(getExpected)
             });
           }
-          const setExpected = isPlainObject(memberSpec) ? memberSpec.value ?? memberSpec.__return : memberSpec;
+          const setExpected = isContractObj ? memberSpec.value ?? memberSpec.__return : memberSpec;
           if (setExpected !== void 0) {
             setterChecks.set(k, {
               check: compileValidator(setExpected),
@@ -1159,7 +1715,7 @@ function __Protect__(allowExtend = false, BaseClass, options = {}) {
       const createMethodWrapper = (prop, method) => {
         const existing = methodWrapperCache.get(prop);
         if (existing) return existing;
-        const spec = interfaceSpec && isPlainObject(interfaceSpec[prop]) ? interfaceSpec[prop] : null;
+        const spec = interfaceSpec && prop in interfaceSpec && isPlainObject(interfaceSpec[prop]) && !isValidTypeDescriptor(interfaceSpec[prop]) ? interfaceSpec[prop] : null;
         let wrapped;
         if (!spec) {
           wrapped = function(...callArgs) {
@@ -1355,6 +1911,7 @@ function __Protect__(allowExtend = false, BaseClass, options = {}) {
     value: className,
     configurable: true
   });
+  PROTECT_WRAPPERS.add(ProtectedClass);
   const ProxiedClass = new Proxy(ProtectedClass, {
     apply() {
       throw new TypeError(`[ProtectJS] Class "${className}" cannot be invoked without "new".`);
@@ -1430,6 +1987,7 @@ function __Protect__(allowExtend = false, BaseClass, options = {}) {
       throw new TypeError(`[ProtectJS] Cannot modify the prototype chain of protected class "${className}".`);
     }
   });
+  PROTECT_WRAPPERS.add(ProxiedClass);
   return ProxiedClass;
 }
 __Protect__.VERSION = VERSION;
@@ -1440,7 +1998,21 @@ __Protect__.compileValidator = compileValidator;
 __Protect__.compileSchema = compileSchema;
 __Protect__.validate = validateBoundary;
 __Protect__.boundary = createBoundary;
+__Protect__.literal = literal;
+__Protect__.oneOf = oneOf;
+__Protect__.arrayOf = arrayOf;
+__Protect__.optional = optional;
+__Protect__.nullable = nullable;
+__Protect__.discriminatedUnion = discriminatedUnion;
+__Protect__.lazy = lazy;
+__Protect__.refine = refine;
+__Protect__.pattern = pattern;
+__Protect__.range = range;
+__Protect__.minLength = minLength;
+__Protect__.maxLength = maxLength;
+__Protect__.email = email;
 __Protect__.signal = createSignal;
+__Protect__.computed = createComputed;
 __Protect__.store = createReactiveStore;
 __Protect__.toPlain = toPlain;
 if (typeof globalThis !== "undefined") {
@@ -1455,38 +2027,71 @@ var protect_default = __Protect__;
 export {
   VERSION,
   __Protect__,
+  arrayOf,
   compileSchema,
   compileValidator,
   configureProtect,
   createBoundary,
+  createComputed,
   createReactiveStore,
   createSignal,
   protect_default as default,
   defineContract,
   describeValueType,
+  discriminatedUnion,
+  email,
   getProtectConfig,
   isValidTypeDescriptor,
+  lazy,
+  literal,
+  maxLength,
+  minLength,
+  nullable,
+  oneOf,
+  optional,
+  pattern,
+  range,
+  refine,
   toPlain,
   validateBoundary
 };
 /**
- * ProtectJS v3.0.0
- * Hyper-fast, zero-dependency runtime Design-by-Contract, Boundary Validation,
- * Zero-Proxy Access Control & Fine-Grained Reactive State engine for JavaScript and TypeScript.
+ * ProtectJS v3.1.0 — Internal Shared Primitives
+ * @license MIT
+ */
+/**
+ * ProtectJS v3.1.0 — Lightweight Monomorphic Type Predicate Compiler
+ * Shared by `protectjs/signals`, `protectjs/boundary`, and `protectjs` with zero schema-combinator bloat.
+ * @license MIT
+ */
+/**
+ * ProtectJS v3.1.0 — Pre-Compiled Validators, Schema Combinators & Boundary Engine
  *
- * Designed to eliminate every traditional trade-off of runtime enforcement:
- * 1. Zero redundant TypeScript overhead: `mode: 'boundary'`, `mode: 'off'`, `createBoundary()`,
- *    and the <200B `protectjs/noop` production strip entry.
- * 2. Native V8 hot-path speed: pre-compiled monomorphic validators (zero regex/split per call),
- *    Zero-Proxy `'fast'` mode (WeakMap vault + sealed V8 objects), and Zero-Proxy fine-grained
- *    reactive signals (`createSignal` / `createReactiveStore`) that outperform React VDOM diffing
- *    and Proxy-based reactive runtimes.
- * 3. Seamless framework & platform compatibility: native `#private` support, automatic `toJSON()`,
- *    `toPlain()` for `structuredClone()`, Vue `__v_skip`, and safe `util.inspect.custom`.
- * 4. Zero production crashes: configurable `onViolation` policy (`'throw' | 'warn' | 'silent' | fn`)
- *    with structured telemetry and optional fallback return values.
- * 5. Honest security model: in-process architectural encapsulation & edge validation — never
- *    marketed as a substitute for server-side authentication or authorization.
+ * Zero-dependency, depth-aware DSL parser + composable combinators:
+ * `literal`, `oneOf`, `arrayOf`, `optional`, `nullable`, `discriminatedUnion`,
+ * `lazy` (recursive schemas), `refine`, `pattern`, `range`, `minLength`, `maxLength`, `email`.
+ *
+ * @license MIT
+ */
+/**
+ * ProtectJS v3.1.0 — Standalone Zero-Proxy Reactive Signals Entry (`protectjs/signals`)
+ *
+ * Monomorphic V8 prototype signals (`createSignal`), derived computed values (`createComputed`),
+ * and slot-indexed batched reactive stores (`createReactiveStore`) with optional type checking.
+ * Zero class wrappers, zero Proxies, zero VDOM diffing.
+ *
+ * @license MIT
+ */
+/**
+ * ProtectJS v3.1.0 — Full Runtime Engine
+ * Design-by-Contract Class Protection + Composable Boundary Validation + Zero-Proxy Signals.
+ *
+ * - 4 runtime modes: 'strict' (full Proxy), 'fast' (Zero-Proxy public slots + real WeakMap `__` guards),
+ *   'boundary' (edge `__boundary: true` contracts only), and 'off' (native stripped class).
+ * - Multi-level protected inheritance (`__Protect__(..., class Child extends Parent {})`) with
+ *   deferred single-pass finalization, automatic parent `__Interface__` merging, and zero double-Proxies.
+ * - Pre-compiled monomorphic validators, composable combinators, and fail-safe `onViolation` policies.
+ * - Security model: in-process architectural encapsulation & boundary validation (not server-side auth).
  *
  * @license MIT
  */
