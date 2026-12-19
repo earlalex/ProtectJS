@@ -4,8 +4,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="ProtectJS is a lightweight, zero-dependency runtime Design-by-Contract and Aspect-Oriented Programming (AOP) class wrapper for JavaScript and TypeScript.">
-  <title>ProtectJS v2.0.0 — Runtime Design-by-Contract &amp; AOP for JavaScript</title>
+  <meta name="description" content="ProtectJS v3.1.0 is a hyper-fast, zero-dependency runtime Design-by-Contract, Composable Boundary Validation, Zero-Proxy Access Control, and Fine-Grained Reactive Signals engine for JavaScript and TypeScript.">
+  <title>ProtectJS v3.1.0 — Zero-Proxy Access Control, Boundary Validation &amp; Reactive Signals</title>
   <link href="css/style.css" rel="stylesheet" type="text/css">
   <script src="js/protect.min.js"></script>
 </head>
@@ -18,21 +18,23 @@
         <div>
           <div class="brand-title">
             <h1>ProtectJS</h1>
-            <span class="version-badge">v2.0.0</span>
+            <span class="version-badge">v3.1.0</span>
           </div>
-          <p class="tagline">Pledged to protect and serve JavaScript classes.</p>
+          <p class="tagline">Zero-Proxy access control, boundary validation &amp; reactive signals.</p>
         </div>
       </div>
 
       <nav class="header-nav" aria-label="Primary navigation">
         <a href="#quickstart">Quick Start</a>
         <a href="#playground">Try Live</a>
+        <a href="#benchmarks">Benchmarks</a>
+        <a href="#bundles">Subpaths</a>
         <a href="#features">Features</a>
         <a href="https://github.com/earlalex/ProtectJS" target="_blank" rel="noopener noreferrer">GitHub</a>
       </nav>
 
-      <div class="js-badge" title="Pure zero-dependency JavaScript">
-        <span>Keep calm, it's only</span>
+      <div class="js-badge" title="Pure zero-dependency JavaScript &amp; TypeScript">
+        <span>Zero deps · Tree-shakeable</span>
         <img class="js-icon" src="img/js-logo.png" alt="JavaScript">
       </div>
     </div>
@@ -46,27 +48,34 @@
           <img src="img/alarm-light.png" alt="" class="flash">
         </div>
         <div class="hero-copy">
-          <h2>Code has the right to remain protected.</h2>
+          <h2>Code has the right to remain protected — at 44M+ ops/sec.</h2>
           <p class="hero-subtitle">
-            A zero-dependency runtime <strong>Design-by-Contract</strong> and
-            <strong>Aspect-Oriented Programming (AOP)</strong> class wrapper for Browsers, Node.js, Bun, Deno, and Web Workers.
-            Enforce <code>new</code> instantiation, lock inheritance, hide <code>__</code> members, validate runtime types &amp; <code>Promise&lt;T&gt;</code> contracts, and run <code>__before</code> / <code>__after</code> hooks.
+            <strong>ProtectJS v3.1.0</strong> unites <strong>Zero-Proxy `WeakMap`-guarded classes</strong> (`mode: 'fast'`),
+            <strong>Composable Boundary Validation</strong> (`defineContract`, `createBoundary`, `discriminatedUnion`, `refine`, `email`, `range`),
+            and <strong>Zero-Proxy Typed Reactive Signals</strong> (`createSignal`, `createComputed`, `createReactiveStore`) in one modular, zero-dependency package for Browsers, Node.js, Bun, Deno, and Edge Workers.
           </p>
 
+          <div class="hero-kpis">
+            <div class="kpi-chip"><strong>44.5M ops/s</strong><span>Zero-Proxy Fast Mode (4.68×)</span></div>
+            <div class="kpi-chip"><strong>3.88 KB</strong><span><code>protectjs/signals</code> gzip</span></div>
+            <div class="kpi-chip"><strong>4.93 KB</strong><span><code>protectjs/boundary</code> gzip</span></div>
+            <div class="kpi-chip"><strong>0 Deps</strong><span>Full TS Recursive Inference</span></div>
+          </div>
+
           <div class="hero-actions">
-            <a class="btn btn-primary" href="#playground">Launch Live Playground</a>
+            <a class="btn btn-primary" href="#playground">Launch v3.1 Playground</a>
+            <a class="btn btn-outline" href="#benchmarks">View V8 Benchmarks</a>
             <a class="btn btn-outline" href="https://github.com/earlalex/ProtectJS" target="_blank" rel="noopener noreferrer">
-              <img src="img/gh-logo.png" alt="" class="btn-icon"> Source
-            </a>
-            <a class="btn btn-outline" href="https://github.com/earlalex" target="_blank" rel="noopener noreferrer">
-              <img src="img/gh-logo.png" alt="" class="btn-icon"> Author
+              <img src="img/gh-logo.png" alt="" class="btn-icon"> GitHub
             </a>
           </div>
 
           <div class="install-box" aria-label="Installation commands">
             <div class="install-tabs" role="tablist">
               <button type="button" class="install-tab active" role="tab" aria-selected="true" data-install="npm">npm</button>
-              <button type="button" class="install-tab" role="tab" aria-selected="false" data-install="esm">ES Module</button>
+              <button type="button" class="install-tab" role="tab" aria-selected="false" data-install="esm">Full ESM</button>
+              <button type="button" class="install-tab" role="tab" aria-selected="false" data-install="boundary">Boundary Only</button>
+              <button type="button" class="install-tab" role="tab" aria-selected="false" data-install="signals">Signals Only</button>
               <button type="button" class="install-tab" role="tab" aria-selected="false" data-install="cdn">Browser &lt;script&gt;</button>
             </div>
             <div class="install-cmd-row">
@@ -77,68 +86,93 @@
         </div>
       </div>
 
+      <!-- Switchable Hero Code Card -->
       <div class="code-card">
         <div class="code-card-header">
           <div class="window-dots" aria-hidden="true">
             <span></span><span></span><span></span>
           </div>
-          <span class="code-filename">example.js — ProtectJS v2.0.0</span>
-          <span class="code-meta">ESM / CJS / globalThis.__Protect__</span>
+          <div class="code-tabs" role="tablist" aria-label="Code examples">
+            <button type="button" class="code-tab active" data-code-tab="fast" role="tab" aria-selected="true">Zero-Proxy Fast Mode</button>
+            <button type="button" class="code-tab" data-code-tab="boundary" role="tab" aria-selected="false">Boundary Contracts</button>
+            <button type="button" class="code-tab" data-code-tab="signals" role="tab" aria-selected="false">Reactive Signals</button>
+          </div>
+          <span class="code-meta">ProtectJS v3.1.0</span>
         </div>
-        <pre><code class="code-block"><span class="tok-cmt">/*
- * ProtectJS enforces runtime Design-by-Contract &amp; AOP via globalThis.__Protect__
- * or ESM/CJS imports (`import { __Protect__ } from 'protectjs'`).
- *
- * - Protected classes can only be instantiated using the `new` keyword.
- * - First argument (boolean) controls whether the class may be extended via `extends`.
- * - Properties and methods prefixed with `__` are protected from external access and enumeration.
- */</span>
 
-<span class="tok-kw">const</span> <span class="tok-cls">MyClass</span> = <span class="tok-fn">__Protect__</span>(<span class="tok-lit">true</span>, <span class="tok-kw">class</span> <span class="tok-cls">MyClass</span> {
-  <span class="tok-fn">constructor</span>() {
-    <span class="tok-cmt">// Enable __Debug__ to log a safe structural summary of protected members in the console.</span>
-    <span class="tok-kw">this</span>.__Debug__ = <span class="tok-lit">true</span>;
+        <pre data-code-panel="fast"><code class="code-block"><span class="tok-kw">import</span> __Protect__, { toPlain } <span class="tok-kw">from</span> <span class="tok-str">'protectjs'</span>;
 
-    <span class="tok-cmt">// Protected property: inaccessible and invisible from outside the class context.</span>
-    <span class="tok-kw">this</span>.__secretToken = <span class="tok-str">'vault-key-2026'</span>;
-
-    <span class="tok-cmt">// Declare runtime parameter types, return types, and AOP lifecycle hooks in __Interface__.</span>
+<span class="tok-cmt">// Zero-Proxy public slots (44.5M ops/s) + real WeakMap-backed `__` guards &amp; multi-level inheritance</span>
+<span class="tok-kw">const</span> <span class="tok-cls">BaseAccount</span> = <span class="tok-fn">__Protect__</span>(<span class="tok-lit">true</span>, <span class="tok-kw">class</span> <span class="tok-cls">BaseAccount</span> {
+  <span class="tok-fn">constructor</span>(currency) {
+    <span class="tok-kw">this</span>.currency = currency;
+    <span class="tok-kw">this</span>.__apiKey = <span class="tok-str">'sk_live_hidden'</span>;
     <span class="tok-kw">this</span>.__Interface__ = {
-      <span class="tok-fn">publicMethod</span>: {
-        <span class="tok-cmt">// Before Hook: runs after parameter validation; can transform named arguments.</span>
-        __before: (params) =&gt; ({ ...params, message: params.message.<span class="tok-fn">trim</span>() }),
-
-        <span class="tok-cmt">// After Hook: runs after __return validation to post-process the result.</span>
-        __after: (result) =&gt; result.<span class="tok-fn">toUpperCase</span>(),
-
-        <span class="tok-cmt">// Named parameter contracts: primitives, unions, constructors, or '*' / 'any'.</span>
-        message: <span class="tok-str">'string'</span>,
-        priority: <span class="tok-str">'number|undefined'</span>,
-
-        <span class="tok-cmt">// Return type contract (also supports 'Promise&lt;string&gt;', Array, Date, custom classes).</span>
-        __return: <span class="tok-str">'string'</span>
+      <span class="tok-fn">charge</span>: {
+        __boundary: <span class="tok-lit">true</span>,
+        amount: <span class="tok-str">'number'</span>,
+        userId: <span class="tok-str">'string|number'</span>,
+        __return: <span class="tok-str">'number'</span>,
+        __fallback: (_err, ctx) =&gt; (ctx.kind === <span class="tok-str">'params'</span> ? <span class="tok-num">0</span> : -<span class="tok-num">1</span>),
       },
-
-      <span class="tok-fn">fetchStatus</span>: {
-        __return: <span class="tok-str">'Promise&lt;string&gt;'</span>
-      }
     };
   }
+  <span class="tok-fn">charge</span>({ amount }) { <span class="tok-kw">return</span> amount * <span class="tok-num">1.05</span>; }
+}, { mode: <span class="tok-str">'fast'</span>, onViolation: <span class="tok-str">'warn'</span> });
 
-  <span class="tok-fn">publicMethod</span>({ message, priority = <span class="tok-num">1</span> }) {
-    <span class="tok-kw">this</span>.<span class="tok-fn">__protectedAudit</span>(message);
-    <span class="tok-kw">return</span> <span class="tok-str">`[P${priority}] ${message}`</span>;
-  }
+<span class="tok-kw">const</span> <span class="tok-cls">VipAccount</span> = <span class="tok-fn">__Protect__</span>(<span class="tok-lit">false</span>, <span class="tok-kw">class</span> <span class="tok-cls">VipAccount</span> <span class="tok-kw">extends</span> <span class="tok-cls">BaseAccount</span> {
+  <span class="tok-fn">constructor</span>(currency) { <span class="tok-kw">super</span>(currency); <span class="tok-kw">this</span>.__vipSecret = <span class="tok-str">'tier-1'</span>; }
+  <span class="tok-fn">charge</span>({ amount }) { <span class="tok-kw">return</span> <span class="tok-kw">super</span>.<span class="tok-fn">charge</span>({ amount }) * <span class="tok-num">0.9</span>; }
+}, { mode: <span class="tok-str">'fast'</span> });
 
-  <span class="tok-kw">async</span> <span class="tok-fn">fetchStatus</span>() {
-    <span class="tok-kw">await</span> <span class="tok-cls">Promise</span>.<span class="tok-fn">resolve</span>();
-    <span class="tok-kw">return</span> <span class="tok-str">`Signed with ${this.__secretToken.slice(0, 5)}***`</span>;
-  }
+<span class="tok-kw">const</span> acct = <span class="tok-kw">new</span> <span class="tok-cls">VipAccount</span>(<span class="tok-str">'USD'</span>);
+acct.<span class="tok-fn">charge</span>({ amount: <span class="tok-num">100</span>, userId: <span class="tok-str">'u_42'</span> }); <span class="tok-cmt">// 94.5</span>
+<span class="tok-cls">JSON</span>.<span class="tok-fn">stringify</span>(acct);                         <span class="tok-cmt">// {"currency":"USD"} — __keys hidden</span>
+<span class="tok-fn">structuredClone</span>(<span class="tok-fn">toPlain</span>(acct));               <span class="tok-cmt">// { currency: "USD" }</span></code></pre>
 
-  <span class="tok-cmt">// Protected method: callable internally via `this`, blocked from external callers.</span>
-  <span class="tok-fn">__protectedAudit</span>(entry) {
-    <span class="tok-kw">return</span> <span class="tok-str">`audited:${entry}`</span>;
-  }
+        <pre data-code-panel="boundary" hidden><code class="code-block"><span class="tok-kw">import</span> {
+  defineContract, createBoundary, literal, oneOf, arrayOf,
+  optional, discriminatedUnion, email, range,
+} <span class="tok-kw">from</span> <span class="tok-str">'protectjs/boundary'</span>;
+
+<span class="tok-kw">const</span> <span class="tok-cls">OrderSchema</span> = <span class="tok-fn">defineContract</span>({
+  id: <span class="tok-str">'string|number'</span>,
+  email: <span class="tok-fn">email</span>(),
+  status: <span class="tok-fn">oneOf</span>([<span class="tok-str">'pending'</span>, <span class="tok-str">'paid'</span>, <span class="tok-str">'refunded'</span>]),
+  age: <span class="tok-fn">range</span>(<span class="tok-num">18</span>, <span class="tok-num">120</span>),
+  items: <span class="tok-fn">arrayOf</span>({ sku: <span class="tok-str">'string'</span>, qty: <span class="tok-str">'number'</span> }),
+  note: <span class="tok-fn">optional</span>(<span class="tok-str">'string'</span>),
+  event: <span class="tok-fn">discriminatedUnion</span>(<span class="tok-str">'kind'</span>, {
+    click: { kind: <span class="tok-fn">literal</span>(<span class="tok-str">'click'</span>), x: <span class="tok-str">'number'</span>, y: <span class="tok-str">'number'</span> },
+    key: { kind: <span class="tok-fn">literal</span>(<span class="tok-str">'key'</span>), code: <span class="tok-str">'string'</span> },
+  }),
+});
+
+<span class="tok-cmt">// Pre-compiled 3.41M ops/s boundary guard with fail-safe fallback</span>
+<span class="tok-kw">export const</span> handleOrder = <span class="tok-fn">createBoundary</span>(
+  <span class="tok-cls">OrderSchema</span>,
+  (data) =&gt; ({ ok: <span class="tok-lit">true</span>, id: data.id }),
+  { onViolation: <span class="tok-str">'warn'</span>, fallback: { ok: <span class="tok-lit">false</span>, id: <span class="tok-num">0</span> } }
+);</code></pre>
+
+        <pre data-code-panel="signals" hidden><code class="code-block"><span class="tok-kw">import</span> { createSignal, createComputed, createReactiveStore } <span class="tok-kw">from</span> <span class="tok-str">'protectjs/signals'</span>;
+
+<span class="tok-cmt">// Zero-Proxy, Zero-Closure runtime-typed reactive signals (6.51× faster than Vue Proxy)</span>
+<span class="tok-kw">const</span> price = <span class="tok-fn">createSignal</span>(<span class="tok-num">10</span>, <span class="tok-str">'number'</span>);
+<span class="tok-kw">const</span> qty = <span class="tok-fn">createSignal</span>(<span class="tok-num">2</span>, <span class="tok-str">'number'</span>);
+<span class="tok-kw">const</span> total = <span class="tok-fn">createComputed</span>([price, qty], () =&gt; price.<span class="tok-fn">get</span>() * qty.<span class="tok-fn">get</span>(), <span class="tok-str">'number'</span>);
+
+<span class="tok-kw">const</span> unsub = total.<span class="tok-fn">subscribe</span>((next, prev) =&gt; console.<span class="tok-fn">log</span>(<span class="tok-str">`${prev} -&gt; ${next}`</span>));
+price.<span class="tok-fn">set</span>(<span class="tok-num">15</span>); <span class="tok-cmt">// 20 -&gt; 30 (Zero Proxy traps, Zero VDOM diffing)</span>
+
+<span class="tok-kw">const</span> appStore = <span class="tok-fn">createReactiveStore</span>(
+  { count: <span class="tok-num">0</span>, theme: <span class="tok-str">'obsidian'</span>, __sessionToken: <span class="tok-str">'secret'</span> },
+  { count: <span class="tok-str">'number'</span>, theme: <span class="tok-str">'string'</span> }
+);
+
+appStore.<span class="tok-fn">batch</span>((s) =&gt; {
+  s.<span class="tok-fn">set</span>(<span class="tok-str">'count'</span>, <span class="tok-num">1</span>);
+  s.<span class="tok-fn">set</span>(<span class="tok-str">'count'</span>, <span class="tok-num">2</span>); <span class="tok-cmt">// Subscribers notified once with final value</span>
 });</code></pre>
       </div>
     </section>
@@ -147,74 +181,149 @@
     <section class="playground-section" id="playground" aria-labelledby="playground-heading">
       <div class="section-header">
         <div>
-          <span class="section-eyebrow">Interactive Sandbox</span>
-          <h2 id="playground-heading">Try ProtectJS Live</h2>
+          <span class="section-eyebrow">Interactive v3.1.0 Sandbox</span>
+          <h2 id="playground-heading">Try ProtectJS v3.1 Live</h2>
         </div>
         <p class="section-desc">
-          Every button below executes against a live <code>__Protect__(false, class SecureVault { ... })</code> instance running directly in your browser.
+          Switch tabs to test live <strong>Protected Classes &amp; Fast Mode</strong>, <strong>Composable Boundary Contracts</strong>, and <strong>Zero-Proxy Reactive Signals</strong> powered directly by <code>dist/protect.esm.js</code> in your browser.
         </p>
+      </div>
+
+      <div class="pg-mode-tabs" role="tablist" aria-label="Playground modules">
+        <button type="button" class="pg-mode-tab active" data-pg-tab="classes" role="tab" aria-selected="true">1. Classes, Fast Mode &amp; AOP</button>
+        <button type="button" class="pg-mode-tab" data-pg-tab="boundary" role="tab" aria-selected="false">2. Boundary Validation</button>
+        <button type="button" class="pg-mode-tab" data-pg-tab="signals" role="tab" aria-selected="false">3. Zero-Proxy Signals &amp; Store</button>
       </div>
 
       <div class="playground-grid">
         <div class="playground-controls">
-          <h3>1. Configure Arguments</h3>
-          <div class="control-row">
-            <label for="pg-message">
-              <code>message</code> <span class="type-pill">string</span>
-            </label>
-            <input id="pg-message" type="text" value="   Deploy release v2.0.0   " autocomplete="off">
-            <small>Leading/trailing spaces are trimmed by the <code>__before</code> hook.</small>
+          <!-- Panel 1: Classes & AOP -->
+          <div data-pg-panel="classes">
+            <h3>1. Configure Arguments</h3>
+            <div class="control-row">
+              <label for="pg-message">
+                <code>message</code> <span class="type-pill">string</span>
+              </label>
+              <input id="pg-message" type="text" value="   Deploy release v3.1.0   " autocomplete="off">
+              <small>Leading/trailing spaces are trimmed by the <code>__before</code> hook.</small>
+            </div>
+
+            <div class="control-row">
+              <label for="pg-priority">
+                <code>priority</code> <span class="type-pill">number</span>
+              </label>
+              <input id="pg-priority" type="number" value="1" min="1" max="5">
+              <small>Validated at runtime before the method executes.</small>
+            </div>
+
+            <h3>2. Trigger Contract &amp; Security Checks</h3>
+            <div class="action-grid">
+              <button type="button" id="btn-valid-call" class="pg-btn pg-btn-success">
+                <strong>Run Valid Call</strong>
+                <span>Triggers <code>__before</code> &rarr; <code>dispatch()</code> &rarr; <code>__after</code></span>
+              </button>
+
+              <button type="button" id="btn-fast-mode" class="pg-btn pg-btn-success">
+                <strong>Run Fast Mode + Inheritance</strong>
+                <span><code>VipAccount extends BaseAccount</code> + <code>toPlain()</code></span>
+              </button>
+
+              <button type="button" id="btn-invalid-type" class="pg-btn pg-btn-warn">
+                <strong>Pass Invalid Argument Type</strong>
+                <span>Sends <code>number</code> where <code>string</code> is required</span>
+              </button>
+
+              <button type="button" id="btn-missing-arg" class="pg-btn pg-btn-warn">
+                <strong>Omit Required Argument</strong>
+                <span>Calls <code>dispatch({})</code> without required keys</span>
+              </button>
+
+              <button type="button" id="btn-read-secret" class="pg-btn pg-btn-danger">
+                <strong>Access <code>__secretKey</code></strong>
+                <span>Blocks external property read with <code>ReferenceError</code></span>
+              </button>
+
+              <button type="button" id="btn-call-protected" class="pg-btn pg-btn-danger">
+                <strong>Call <code>__internalAudit()</code></strong>
+                <span>Blocks external protected method invocation</span>
+              </button>
+
+              <button type="button" id="btn-test-extends" class="pg-btn pg-btn-danger">
+                <strong>Test Inheritance Lock</strong>
+                <span>Attempts <code>class Rogue extends SecureVault</code></span>
+              </button>
+
+              <button type="button" id="btn-async-promise" class="pg-btn pg-btn-info">
+                <strong>Run Async <code>Promise&lt;string&gt;</code></strong>
+                <span>Validates resolved value &amp; post-<code>await</code> <code>this.__</code></span>
+              </button>
+
+              <button type="button" id="btn-inspect-keys" class="pg-btn pg-btn-info">
+                <strong>Inspect <code>Object.keys()</code></strong>
+                <span>Verifies <code>__</code> keys are hidden from enumeration</span>
+              </button>
+            </div>
           </div>
 
-          <div class="control-row">
-            <label for="pg-priority">
-              <code>priority</code> <span class="type-pill">number</span>
-            </label>
-            <input id="pg-priority" type="number" value="1" min="1" max="5">
-            <small>Validated at runtime before the method executes.</small>
+          <!-- Panel 2: Composable Boundary Validation -->
+          <div data-pg-panel="boundary" hidden>
+            <h3>Composable Boundary Payload (<code>createBoundary</code>)</h3>
+            <div class="control-row">
+              <label for="bnd-email"><code>email</code> <span class="type-pill">email()</span></label>
+              <input id="bnd-email" type="text" value="architect@protectjs.dev" autocomplete="off">
+            </div>
+            <div class="control-row">
+              <label for="bnd-age"><code>age</code> <span class="type-pill">range(18, 120)</span></label>
+              <input id="bnd-age" type="number" value="32">
+            </div>
+            <div class="control-row">
+              <label for="bnd-status"><code>status</code> <span class="type-pill">oneOf(['pending','paid','refunded'])</span></label>
+              <select id="bnd-status">
+                <option value="paid">paid (valid)</option>
+                <option value="pending">pending (valid)</option>
+                <option value="refunded">refunded (valid)</option>
+                <option value="hacked">hacked (invalid test)</option>
+              </select>
+            </div>
+            <div class="action-grid">
+              <button type="button" id="btn-bnd-validate" class="pg-btn pg-btn-success">
+                <strong>Validate Through Boundary</strong>
+                <span>Runs compiled <code>OrderSchema</code> with fail-safe fallback</span>
+              </button>
+              <button type="button" id="btn-bnd-bad-union" class="pg-btn pg-btn-warn">
+                <strong>Test Bad Discriminated Union</strong>
+                <span>Sends mismatched <code>event.kind</code> payload</span>
+              </button>
+            </div>
           </div>
 
-          <h3>2. Trigger Contract &amp; Security Checks</h3>
-          <div class="action-grid">
-            <button type="button" id="btn-valid-call" class="pg-btn pg-btn-success">
-              <strong>Run Valid Call</strong>
-              <span>Triggers <code>__before</code> &rarr; <code>dispatch()</code> &rarr; <code>__after</code></span>
-            </button>
-
-            <button type="button" id="btn-invalid-type" class="pg-btn pg-btn-warn">
-              <strong>Pass Invalid Argument Type</strong>
-              <span>Sends <code>number</code> where <code>string</code> is required</span>
-            </button>
-
-            <button type="button" id="btn-missing-arg" class="pg-btn pg-btn-warn">
-              <strong>Omit Required Argument</strong>
-              <span>Calls <code>dispatch({})</code> without required keys</span>
-            </button>
-
-            <button type="button" id="btn-read-secret" class="pg-btn pg-btn-danger">
-              <strong>Access <code>__secretKey</code></strong>
-              <span>Blocks external property read with <code>ReferenceError</code></span>
-            </button>
-
-            <button type="button" id="btn-call-protected" class="pg-btn pg-btn-danger">
-              <strong>Call <code>__internalAudit()</code></strong>
-              <span>Blocks external protected method invocation</span>
-            </button>
-
-            <button type="button" id="btn-test-extends" class="pg-btn pg-btn-danger">
-              <strong>Test Inheritance Lock</strong>
-              <span>Attempts <code>class Rogue extends SecureVault</code></span>
-            </button>
-
-            <button type="button" id="btn-async-promise" class="pg-btn pg-btn-info">
-              <strong>Run Async <code>Promise&lt;string&gt;</code></strong>
-              <span>Validates resolved value &amp; post-<code>await</code> <code>this.__</code></span>
-            </button>
-
-            <button type="button" id="btn-inspect-keys" class="pg-btn pg-btn-info">
-              <strong>Inspect <code>Object.keys()</code></strong>
-              <span>Verifies <code>__</code> keys are hidden from enumeration</span>
-            </button>
+          <!-- Panel 3: Zero-Proxy Signals & Store -->
+          <div data-pg-panel="signals" hidden>
+            <h3>Live Zero-Proxy Signals (<code>createSignal</code> + <code>createComputed</code>)</h3>
+            <div class="signal-readout">
+              <div><span>Price Signal</span><strong id="sig-price-val">$25</strong></div>
+              <div><span>Quantity Signal</span><strong id="sig-qty-val">3</strong></div>
+              <div><span>Computed Total</span><strong id="sig-total-val">$75</strong></div>
+              <div><span>Subscriber Fires</span><strong id="sig-fires-val">0</strong></div>
+            </div>
+            <div class="action-grid">
+              <button type="button" id="btn-sig-inc-price" class="pg-btn pg-btn-success">
+                <strong><code>price.set(price + 5)</code></strong>
+                <span>Instant derived recomputation with zero Proxy</span>
+              </button>
+              <button type="button" id="btn-sig-inc-qty" class="pg-btn pg-btn-info">
+                <strong><code>qty.set(qty + 1)</code></strong>
+                <span>Updates computed total reactively</span>
+              </button>
+              <button type="button" id="btn-sig-batch" class="pg-btn pg-btn-info">
+                <strong>Run <code>appStore.batch()</code></strong>
+                <span>Mutates 3 times, notifies subscribers exactly once</span>
+              </button>
+              <button type="button" id="btn-sig-bad-type" class="pg-btn pg-btn-danger">
+                <strong><code>price.set("invalid")</code></strong>
+                <span>Runtime type guard rejects non-number writes</span>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -222,12 +331,111 @@
           <div class="terminal-bar">
             <div class="terminal-title">
               <span class="status-dot" aria-hidden="true"></span>
-              <span>Live Execution Console</span>
+              <span>Live Execution Console (v3.1.0)</span>
             </div>
             <button type="button" id="btn-clear-log" class="clear-btn">Clear</button>
           </div>
           <div id="pg-output" class="terminal-output" role="log" aria-live="polite"></div>
         </div>
+      </div>
+    </section>
+
+    <!-- Benchmarks Section -->
+    <section class="bench-section" id="benchmarks" aria-labelledby="bench-heading">
+      <div class="section-header">
+        <div>
+          <span class="section-eyebrow">Verified Node 22 V8 Results (`npm run bench`)</span>
+          <h2 id="bench-heading">Performance Without Compromising Safety</h2>
+        </div>
+        <p class="section-desc">
+          Zero-Proxy public slots, pre-compiled validators, and flat typed signals eliminate Proxy and VDOM overhead on hot paths.
+        </p>
+      </div>
+
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Workload</th>
+              <th>Baseline / Comparison</th>
+              <th>ProtectJS v3.1.0</th>
+              <th>Speedup</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>1A. Monomorphic Read+Write (1M)</strong></td>
+              <td>Naive ES6 Proxy: <code>105.3 ms</code> (9.5M ops/s)</td>
+              <td><code>mode: 'fast'</code> (Zero-Proxy + WeakMap guards): <strong><code>22.5 ms</code></strong> (44.5M ops/s)</td>
+              <td><span class="speed-pill">4.68× faster</span></td>
+            </tr>
+            <tr>
+              <td><strong>1B. Megamorphic 6-Shape Read+Write (1M)</strong></td>
+              <td><code>mode: 'strict'</code> Proxy: <code>100.1 ms</code></td>
+              <td><code>mode: 'fast'</code> megamorphic: <strong><code>22.1 ms</code></strong> (45.3M ops/s vs Raw V8 19.0 ms)</td>
+              <td><span class="speed-pill">4.54× faster</span></td>
+            </tr>
+            <tr>
+              <td><strong>2. Alternating Union Method Calls (500k)</strong></td>
+              <td>Dynamic <code>.split()</code>: <code>117.2 ms</code></td>
+              <td>Pre-Compiled <code>mode: 'fast'</code>: <strong><code>56.8 ms</code></strong> (8.8M ops/s)</td>
+              <td><span class="speed-pill">2.06× faster</span></td>
+            </tr>
+            <tr>
+              <td><strong>3A. Initial Mount — 10k Rows (20k signals)</strong></td>
+              <td>Vue-style Proxy: <code>16.57 ms</code> · Closures: <code>14.29 ms</code></td>
+              <td>ProtectJS v3.1 Typed Signals: <strong><code>6.14 ms</code></strong></td>
+              <td><span class="speed-pill">2.70× vs Proxy</span></td>
+            </tr>
+            <tr>
+              <td><strong>3B. Steady-State — 5k Row Patches (10k list)</strong></td>
+              <td>Proxy: <code>7.62 ms</code> · Keyed VDOM: <code>3.72 ms</code> · Closures: <code>1.60 ms</code></td>
+              <td>ProtectJS v3.1 Typed Signals (checked): <strong><code>1.17 ms</code></strong></td>
+              <td><span class="speed-pill">6.51× vs Proxy · 3.18× vs VDOM</span></td>
+            </tr>
+            <tr>
+              <td><strong>3C. 2-Hop Computed Graph (100k)</strong></td>
+              <td>—</td>
+              <td><code>createSignal</code> + <code>createComputed</code>: <strong><code>9.05 ms</code></strong> (11.0M ops/s)</td>
+              <td><span class="speed-pill">Zero Proxy / VDOM</span></td>
+            </tr>
+            <tr>
+              <td><strong>4. Complex Megamorphic Boundary (200k)</strong></td>
+              <td>—</td>
+              <td><code>arrayOf</code> + <code>discriminatedUnion</code> + <code>email</code> + <code>range</code>: <strong><code>58.6 ms</code></strong> (3.41M ops/s)</td>
+              <td><span class="speed-pill">Pre-compiled</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Tree-Shakeable Subpaths -->
+    <section class="bundles-section" id="bundles" aria-labelledby="bundles-heading">
+      <div class="section-header">
+        <div>
+          <span class="section-eyebrow">Modular Tree-Shaking (`sideEffects: false`)</span>
+          <h2 id="bundles-heading">Import Only What You Need</h2>
+        </div>
+      </div>
+
+      <div class="bundle-grid">
+        <article class="bundle-card">
+          <div class="bundle-top"><code>protectjs</code><span class="size-pill">11.26 KB gzip</span></div>
+          <p>Full engine: <code>strict</code>, <code>fast</code>, <code>boundary</code>, <code>off</code>, AOP hooks, schema combinators, reactive signals, computed &amp; store.</p>
+        </article>
+        <article class="bundle-card">
+          <div class="bundle-top"><code>protectjs/boundary</code><span class="size-pill">4.93 KB gzip</span></div>
+          <p>Schema &amp; boundary validation only (<code>defineContract</code>, <code>compileSchema</code>, <code>createBoundary</code>, combinators) — zero signals, zero class wrappers.</p>
+        </article>
+        <article class="bundle-card">
+          <div class="bundle-top"><code>protectjs/signals</code><span class="size-pill">3.88 KB gzip</span></div>
+          <p>Zero-Proxy reactivity only (<code>createSignal</code>, <code>createComputed</code>, <code>createReactiveStore</code>) — zero class wrappers, zero schema compiler.</p>
+        </article>
+        <article class="bundle-card">
+          <div class="bundle-top"><code>protectjs/noop</code><span class="size-pill">1.18 KB gzip</span></div>
+          <p>Zero-overhead production strip alias when TypeScript already verifies internal modules.</p>
+        </article>
       </div>
     </section>
 
@@ -244,44 +452,54 @@
         <article class="feature-card">
           <h3>
             <img src="img/footprint.png" alt="">
-            <span>Ultra-Small Footprint</span>
+            <span>Zero-Proxy Speed &amp; Tiny Bundles</span>
           </h3>
           <ul>
-            <li>~4.2 KB gzipped minified bundle</li>
-            <li>Zero runtime dependencies</li>
-            <li>Ships ESM, CommonJS, Browser IIFE &amp; TypeScript <code>.d.ts</code></li>
+            <li>44.5M ops/s public slot speed in <code>mode: 'fast'</code> with real <code>WeakMap</code> <code>__</code> guards</li>
+            <li>Zero runtime dependencies &amp; clean subpath tree-shaking down to <code>3.88 KB</code> gzip</li>
+            <li>Ships ESM, CommonJS, Browser IIFE &amp; recursive TypeScript <code>InferSchema&lt;T&gt;</code></li>
           </ul>
         </article>
 
         <article class="feature-card">
           <h3>
             <img src="img/development.png" alt="">
-            <span>Universal Runtime Ready</span>
+            <span>Universal Runtime &amp; Multi-Level Inheritance</span>
           </h3>
           <ul>
-            <li>Works in Browsers, Node.js, Bun, Deno &amp; Web Workers via <code>globalThis</code></li>
-            <li>First-class <code>async</code> / <code>Promise&lt;T&gt;</code> return validation</li>
-            <li>Full support for getters, setters, static members &amp; native <code>#private</code> fields</li>
+            <li>Runs identically in Browsers, Node.js, Bun, Deno, Electron &amp; Cloudflare Workers</li>
+            <li>Full <code>GrandChild extends Child extends Base</code> protected inheritance &amp; <code>super</code> support</li>
+            <li>First-class <code>async</code> / <code>Promise&lt;T&gt;</code> contracts, getters, setters &amp; native <code>#private</code> fields</li>
           </ul>
         </article>
 
         <article class="feature-card">
           <h3>
             <img src="img/strong.png" alt="">
-            <span>Hardened Security &amp; AOP</span>
+            <span>Hardened Security &amp; Fail-Safe Policies</span>
           </h3>
           <ul>
-            <li>Rich type checking: unions, optional types, built-ins &amp; <code>instanceof</code></li>
-            <li>Locks <code>extends</code>, freezes <code>__Interface__</code> &amp; blocks prototype tampering</li>
-            <li><code>__before</code> &amp; <code>__after</code> hooks with safe, non-leaking errors</li>
+            <li>Composable combinators: <code>oneOf</code>, <code>arrayOf</code>, <code>discriminatedUnion</code>, <code>lazy</code>, <code>refine</code>, <code>email</code>, <code>range</code></li>
+            <li>Production policies: <code>onViolation: 'throw' | 'warn' | 'silent'</code> with automatic <code>__fallback</code> recovery</li>
+            <li>Locks <code>extends</code>, hides <code>__</code> keys from <code>Object.keys()</code> / <code>JSON.stringify()</code> &amp; blocks tampering</li>
           </ul>
         </article>
+      </div>
+
+      <div class="ecosystem-bar">
+        <span class="ecosystem-label">POWERING PRODUCTION PLATFORMS:</span>
+        <div class="ecosystem-links">
+          <a href="https://foundation-5b8.pages.dev" target="_blank" rel="noopener noreferrer">Foundation Framework ↗</a>
+          <a href="https://earlalex.com" target="_blank" rel="noopener noreferrer">EarlAlex.com ↗</a>
+          <a href="https://blacksage.one" target="_blank" rel="noopener noreferrer">Black Sage LLC ↗</a>
+          <a href="https://innertainment.media" target="_blank" rel="noopener noreferrer">Innertainment Media ↗</a>
+        </div>
       </div>
     </section>
   </main>
 
   <footer class="site-footer">
-    <p>Current Release: December 2026 &nbsp;|&nbsp; Version: 2.0.0 &nbsp;|&nbsp; Open source and free to use under the <a href="LICENSE">MIT License</a></p>
+    <p>ProtectJS v3.1.0 &nbsp;|&nbsp; Created by <a href="https://earlalex.com" target="_blank" rel="noopener noreferrer">Earl &ldquo;EarlAlex&rdquo; Alexander</a> &nbsp;|&nbsp; Open source under the <a href="LICENSE">MIT License</a></p>
   </footer>
 
   <script src="js/script.js" type="module"></script>
