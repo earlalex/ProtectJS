@@ -106,7 +106,7 @@ describe('ProtectJS v3.0 — Zero-Proxy Fast Mode, Boundary Mode & Production St
     class Rogue extends Stripped {}
     assert.throws(() => new Rogue(1), TypeError);
 
-    assert.equal(NOOP_VERSION, '3.1.0-noop');
+    assert.equal(NOOP_VERSION, '3.2.0-noop');
     const NoopClass = noopProtect(false, class Plain { constructor(x) { this.x = x; } });
     assert.equal(new NoopClass(9).x, 9);
     assert.deepEqual(noopValidate({ a: 'number' }, { a: 'anything' }), { ok: true, data: { a: 'anything' } });

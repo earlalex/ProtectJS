@@ -323,3 +323,100 @@ export function createReactiveStore(initialState, schema = null, options = {}) {
     },
   };
 }
+
+/**
+ * ProtectJS v3.2 Typed Persisted Signal (`createPersistedSignal`).
+ * Automatically hydrates from `localStorage` or `sessionStorage`, validates the hydrated value
+ * against `typeDescriptor` (self-healing corrupt storage back to `initialValue`), persists
+ * updates safely, and synchronizes across browser tabs via `storage` events.
+ */
+export function createPersistedSignal(storageKey, initialValue, typeDescriptor = null, options = {}) {
+  if (typeof storageKey !== 'string' || !storageKey.trim()) {
+    throw new TypeError('[ProtectJS] createPersistedSignal(storageKey, initialValue) requires a non-empty storageKey.');
+  }
+
+  const check = typeDescriptor != null ? compileBasicValidator(typeDescriptor) : null;
+  const storageObj = options.storage === 'session'
+    ? (typeof sessionStorage !== 'undefined' ? sessionStorage : null)
+    : (options.storage && typeof options.storage.getItem === 'function'
+        ? options.storage
+        : (typeof localStorage !== 'undefined' ? localStorage : null));
+
+  let startValue = initialValue;
+  if (storageObj) {
+    try {
+      const raw = storageObj.getItem(storageKey);
+      if (raw !== null && raw !== undefined) {
+        const parsed = JSON.parse(raw);
+        if (check === null || check(parsed)) {
+          startValue = parsed;
+        } else {
+          // Corrupt / wrong-type value in browser storage -> self-heal storage back to initialValue
+          try { storageObj.setItem(storageKey, JSON.stringify(initialValue)); } catch {}
+        }
+      }
+    } catch {
+      // Malformed JSON -> self-heal back to initialValue
+    }
+  }
+
+  const sig = createSignal(startValue, typeDescriptor, {
+    name: options.name || `PersistedSignal(${storageKey})`,
+    onViolation: options.onViolation,
+  });
+
+  const persist = (val) => {
+    if (!storageObj) return;
+    try {
+      storageObj.setItem(storageKey, JSON.stringify(val));
+    } catch {
+      // Storage quota exceeded or private mode — non-fatal
+    }
+  };
+
+  let onStorageEvent = null;
+  if (options.syncTabs !== false && typeof window !== 'undefined' && typeof window.addEventListener === 'function' && options.storage !== 'session') {
+    onStorageEvent = (ev) => {
+      if (!ev || ev.key !== storageKey || ev.newValue == null) return;
+      try {
+        const next = JSON.parse(ev.newValue);
+        if (check === null || check(next)) {
+          sig.set(next);
+        }
+      } catch {
+        // ignore corrupt external tab payloads
+      }
+    };
+    window.addEventListener('storage', onStorageEvent);
+  }
+
+  return {
+    get: () => sig.get(),
+    peek: () => sig.peek(),
+    get version() { return sig.version; },
+    set(nextValue) {
+      const prevVer = sig.version;
+      const out = sig.set(nextValue);
+      if (sig.version !== prevVer) {
+        persist(out);
+      }
+      return out;
+    },
+    update(updater) {
+      return this.set(updater(sig.peek()));
+    },
+    subscribe: (listener) => sig.subscribe(listener),
+    reset() {
+      const out = sig.set(initialValue);
+      persist(out);
+      return out;
+    },
+    dispose() {
+      if (onStorageEvent && typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+        window.removeEventListener('storage', onStorageEvent);
+        onStorageEvent = null;
+      }
+    },
+    toJSON: () => sig.peek(),
+  };
+}

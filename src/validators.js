@@ -12,6 +12,9 @@ import {
   isPlainObject,
   describeValueType,
   handleViolation,
+  toPlain,
+  recordProtectCheck,
+  recordProtectDiagnostic,
 } from './shared.js';
 
 import {
@@ -514,6 +517,10 @@ export function compileSchema(schema, schemaName = 'BoundarySchema') {
   };
 }
 
+export function plainObject(label) {
+  return refine('object', (v) => isPlainObject(v), label || 'plain object');
+}
+
 export function validateBoundary(schema, input, schemaName = 'Boundary') {
   return compileSchema(schema, schemaName)(input);
 }
@@ -532,8 +539,16 @@ export function createBoundary(schema, handler, options = {}) {
   const fallback = options.fallback;
 
   return function boundaryWrapper(input, ...rest) {
+    recordProtectCheck();
     const result = validator(input);
     if (!result.ok) {
+      recordProtectDiagnostic({
+        kind: 'boundary',
+        name,
+        message: result.error?.message || 'Contract violation',
+        healed: policy !== 'throw',
+        issues: result.issues,
+      });
       const handled = handleViolation(result.error, policy, {
         kind: 'boundary',
         name,
@@ -543,5 +558,53 @@ export function createBoundary(schema, handler, options = {}) {
       return handled.fallback;
     }
     return handler.call(this, result.data, ...rest);
+  };
+}
+
+/**
+ * ProtectJS v3.2 Self-Healing Data-Edge Boundary.
+ * Fast-paths valid payloads, automatically strips `__`-prefixed internal keys (`stripProtected: true`),
+ * records structured telemetry into `getProtectDiagnostics()`, and invokes `healFn(rawInput, issues, error)`
+ * whenever an external payload violates the contract — ensuring zero runtime crashes or leaks.
+ */
+export function createSelfHealingBoundary(schema, healFn, options = {}) {
+  if (typeof healFn !== 'function') {
+    throw new TypeError('[ProtectJS] createSelfHealingBoundary(schema, healFn) requires a healFn function.');
+  }
+  const name = options.name || healFn.name || 'SelfHealingBoundary';
+  const validator = compileSchema(schema, name);
+  const stripProtected = options.stripProtected !== false;
+  const onHeal = options.onHeal || null;
+  const warn = options.warn === true;
+
+  return function selfHealingBoundaryWrapper(rawInput, ...rest) {
+    recordProtectCheck();
+    const candidate = stripProtected && isPlainObject(rawInput) ? toPlain(rawInput) : rawInput;
+    const result = validator(candidate);
+    if (result.ok) {
+      return isPlainObject(result.data) ? { ...result.data } : result.data;
+    }
+
+    recordProtectDiagnostic({
+      kind: 'self_healing_boundary',
+      name,
+      message: result.error?.message || 'Contract violation',
+      healed: true,
+      issues: result.issues,
+    });
+
+    if (warn && typeof console !== 'undefined' && typeof console.warn === 'function') {
+      console.warn(`[ProtectJS:${name}] Self-healed invalid payload -> ${result.error?.message}`);
+    }
+
+    if (typeof onHeal === 'function') {
+      try {
+        onHeal(result.error, { kind: 'self_healing_boundary', name, issues: result.issues, rawInput: candidate });
+      } catch {
+        // Telemetry hooks must never break self-healing
+      }
+    }
+
+    return healFn.call(this, candidate, result.issues, result.error, ...rest);
   };
 }

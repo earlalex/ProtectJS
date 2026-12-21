@@ -1,9 +1,54 @@
 /**
- * ProtectJS v3.1.0 — Internal Shared Primitives
+ * ProtectJS v3.2.0 — Internal Shared Primitives
  * @license MIT
  */
 
-export const VERSION = '3.1.0';
+export const VERSION = '3.2.0';
+
+const MAX_DIAGNOSTIC_EVENTS = 100;
+const DIAGNOSTICS_STATE = {
+  totalChecks: 0,
+  healedCount: 0,
+  violationCount: 0,
+  events: [],
+};
+
+export function recordProtectCheck() {
+  DIAGNOSTICS_STATE.totalChecks += 1;
+}
+
+export function recordProtectDiagnostic(entry = {}) {
+  DIAGNOSTICS_STATE.violationCount += 1;
+  if (entry.healed) DIAGNOSTICS_STATE.healedCount += 1;
+  DIAGNOSTICS_STATE.events.push({
+    kind: String(entry.kind || 'boundary'),
+    name: String(entry.name || 'ProtectJS'),
+    message: String(entry.message || 'Contract violation'),
+    healed: Boolean(entry.healed),
+    issues: Array.isArray(entry.issues) ? entry.issues.slice(0, 8) : [],
+    timestamp: new Date().toISOString(),
+  });
+  if (DIAGNOSTICS_STATE.events.length > MAX_DIAGNOSTIC_EVENTS) {
+    DIAGNOSTICS_STATE.events.shift();
+  }
+}
+
+export function getProtectDiagnostics() {
+  return Object.freeze({
+    version: VERSION,
+    totalChecks: DIAGNOSTICS_STATE.totalChecks,
+    healedCount: DIAGNOSTICS_STATE.healedCount,
+    violationCount: DIAGNOSTICS_STATE.violationCount,
+    recentEvents: DIAGNOSTICS_STATE.events.map((e) => ({ ...e, issues: [...e.issues] })),
+  });
+}
+
+export function clearProtectDiagnostics() {
+  DIAGNOSTICS_STATE.totalChecks = 0;
+  DIAGNOSTICS_STATE.healedCount = 0;
+  DIAGNOSTICS_STATE.violationCount = 0;
+  DIAGNOSTICS_STATE.events.length = 0;
+}
 
 export const RESERVED_INTERFACE_KEYS = new Set([
   '__before',

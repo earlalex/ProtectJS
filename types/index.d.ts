@@ -397,7 +397,45 @@ export type ClassConstructor<T = any, TArgs extends any[] = any[]> = new (...arg
 // ============================================================================
 
 export declare function configureProtect(options: ProtectOptions): ProtectGlobalConfig;
+export interface ProtectDiagnosticEvent {
+  kind: string;
+  name: string;
+  message: string;
+  healed: boolean;
+  issues: readonly BoundaryIssue[];
+  timestamp: string;
+}
+
+export interface ProtectDiagnosticsSnapshot {
+  readonly version: string;
+  readonly totalChecks: number;
+  readonly healedCount: number;
+  readonly violationCount: number;
+  readonly recentEvents: readonly ProtectDiagnosticEvent[];
+}
+
+export interface SelfHealingBoundaryOptions {
+  name?: string;
+  stripProtected?: boolean;
+  warn?: boolean;
+  onHeal?: (error: TypeError, context: { kind: string; name: string; issues: readonly BoundaryIssue[]; rawInput: unknown }) => void;
+}
+
+export interface PersistedSignalOptions {
+  name?: string;
+  onViolation?: ProtectViolationPolicy;
+  storage?: 'local' | 'session' | { getItem(k: string): string | null; setItem(k: string, v: string): void };
+  syncTabs?: boolean;
+}
+
+export interface ProtectPersistedSignal<T> extends ProtectSignal<T> {
+  reset(): T;
+  dispose(): void;
+}
+
 export declare function getProtectConfig(): ProtectGlobalConfig;
+export declare function getProtectDiagnostics(): ProtectDiagnosticsSnapshot;
+export declare function clearProtectDiagnostics(): void;
 export declare function defineContract<const T extends ProtectInterfaceSchema | BoundarySchema>(schema: T): T;
 export declare function describeValueType(value: unknown): string;
 export declare function isValidTypeDescriptor(descriptor: unknown): boolean;
@@ -412,6 +450,7 @@ export declare function oneOf<const T extends readonly (string | number | boolea
 export declare function arrayOf<const S extends BoundarySchemaNode>(itemSchema: S): ArrayOfDescriptor<S>;
 export declare function optional<const S extends BoundarySchemaNode>(innerSchema: S): OptionalDescriptor<S>;
 export declare function nullable<const S extends BoundarySchemaNode>(innerSchema: S): NullableDescriptor<S>;
+export declare function plainObject(label?: string): RefinedDescriptor<'object'>;
 export declare function discriminatedUnion<
   const TagKey extends string,
   const Variants extends Record<string, BoundarySchemaNode>
@@ -442,12 +481,23 @@ export declare function createBoundary<const S extends BoundarySchemaNode, TResu
   handler: (data: InferSchema<S>, ...rest: any[]) => TResult,
   options?: BoundaryOptions<TFallback>
 ): (input: unknown, ...rest: any[]) => TResult | TFallback;
+export declare function createSelfHealingBoundary<const S extends BoundarySchemaNode, THealed = InferSchema<S>>(
+  schema: S,
+  healFn: (rawInput: unknown, issues: readonly BoundaryIssue[], error: TypeError | null, ...rest: any[]) => THealed,
+  options?: SelfHealingBoundaryOptions
+): (input: unknown, ...rest: any[]) => InferSchema<S> | THealed;
 
 export declare function createSignal<T>(
   initialValue: T,
   typeDescriptor?: ProtectTypeDescriptor | null,
   options?: { name?: string; onViolation?: ProtectViolationPolicy }
 ): ProtectSignal<T>;
+export declare function createPersistedSignal<T>(
+  storageKey: string,
+  initialValue: T,
+  typeDescriptor?: ProtectTypeDescriptor | null,
+  options?: PersistedSignalOptions
+): ProtectPersistedSignal<T>;
 export declare function createComputed<T>(
   deps: readonly { subscribe(fn: (...args: any[]) => void): () => void }[],
   computeFn: () => T,
@@ -466,16 +516,20 @@ export interface ProtectNamespace {
   readonly VERSION: string;
   configure: typeof configureProtect;
   getConfig: typeof getProtectConfig;
+  getDiagnostics: typeof getProtectDiagnostics;
+  clearDiagnostics: typeof clearProtectDiagnostics;
   defineContract: typeof defineContract;
   compileValidator: typeof compileValidator;
   compileSchema: typeof compileSchema;
   validate: typeof validateBoundary;
   boundary: typeof createBoundary;
+  selfHealingBoundary: typeof createSelfHealingBoundary;
   literal: typeof literal;
   oneOf: typeof oneOf;
   arrayOf: typeof arrayOf;
   optional: typeof optional;
   nullable: typeof nullable;
+  plainObject: typeof plainObject;
   discriminatedUnion: typeof discriminatedUnion;
   lazy: typeof lazy;
   refine: typeof refine;
@@ -485,6 +539,7 @@ export interface ProtectNamespace {
   maxLength: typeof maxLength;
   email: typeof email;
   signal: typeof createSignal;
+  persistedSignal: typeof createPersistedSignal;
   computed: typeof createComputed;
   store: typeof createReactiveStore;
   toPlain: typeof toPlain;

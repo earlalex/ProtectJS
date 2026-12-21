@@ -8,7 +8,7 @@
  * @license MIT
  */
 
-export const VERSION = '3.1.0-noop';
+export const VERSION = '3.2.0-noop';
 
 export function __Protect__(_allowExtend, BaseClass) {
   return BaseClass;
@@ -21,6 +21,12 @@ export function configureProtect() {
 export function getProtectConfig() {
   return Object.freeze({ mode: 'off', onViolation: 'silent' });
 }
+
+export function getProtectDiagnostics() {
+  return Object.freeze({ version: VERSION, totalChecks: 0, healedCount: 0, violationCount: 0, recentEvents: [] });
+}
+
+export function clearProtectDiagnostics() {}
 
 export function defineContract(schema) {
   return schema;
@@ -50,11 +56,16 @@ export function createBoundary(_schema, handler) {
   return handler;
 }
 
+export function createSelfHealingBoundary(_schema, healFn) {
+  return (input, ...rest) => (input && typeof input === 'object' ? { ...input } : healFn(input, [], null, ...rest));
+}
+
 export const literal = (v) => v;
 export const oneOf = (v) => v;
 export const arrayOf = (v) => v;
 export const optional = (v) => v;
 export const nullable = (v) => v;
+export const plainObject = () => 'object';
 export const discriminatedUnion = (_k, v) => v;
 export const lazy = (fn) => fn;
 export const refine = (base) => base;
@@ -107,6 +118,11 @@ export function createComputed(deps, computeFn) {
     dispose: () => unsubs.forEach((u) => u()),
     toJSON: () => sig.peek(),
   };
+}
+
+export function createPersistedSignal(_key, initialValue) {
+  const sig = createSignal(initialValue);
+  return { ...sig, reset: () => sig.set(initialValue), dispose() {} };
 }
 
 export function createReactiveStore(initialState) {

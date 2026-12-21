@@ -23,6 +23,8 @@ import {
   GLOBAL_CONFIG,
   configureProtect,
   getProtectConfig,
+  getProtectDiagnostics,
+  clearProtectDiagnostics,
   isProtectedKey,
   isPlainObject,
   isPromiseLike,
@@ -39,6 +41,7 @@ import {
   compileSchema,
   validateBoundary,
   createBoundary,
+  createSelfHealingBoundary,
   formatDescriptor,
   parsePromiseInnerDescriptor,
   literal,
@@ -46,6 +49,7 @@ import {
   arrayOf,
   optional,
   nullable,
+  plainObject,
   discriminatedUnion,
   lazy,
   refine,
@@ -60,12 +64,15 @@ import {
   createSignal,
   createComputed,
   createReactiveStore,
+  createPersistedSignal,
 } from './signals.js';
 
 export {
   VERSION,
   configureProtect,
   getProtectConfig,
+  getProtectDiagnostics,
+  clearProtectDiagnostics,
   defineContract,
   describeValueType,
   isValidTypeDescriptor,
@@ -73,11 +80,13 @@ export {
   compileSchema,
   validateBoundary,
   createBoundary,
+  createSelfHealingBoundary,
   literal,
   oneOf,
   arrayOf,
   optional,
   nullable,
+  plainObject,
   discriminatedUnion,
   lazy,
   refine,
@@ -89,6 +98,7 @@ export {
   createSignal,
   createComputed,
   createReactiveStore,
+  createPersistedSignal,
   toPlain,
 };
 
@@ -1238,20 +1248,24 @@ export function __Protect__(allowExtend = false, BaseClass, options = {}) {
   return ProxiedClass;
 }
 
-// Attach v3.1 convenience utilities directly on __Protect__
+// Attach v3.2 convenience utilities directly on __Protect__
 __Protect__.VERSION = VERSION;
 __Protect__.configure = configureProtect;
 __Protect__.getConfig = getProtectConfig;
+__Protect__.getDiagnostics = getProtectDiagnostics;
+__Protect__.clearDiagnostics = clearProtectDiagnostics;
 __Protect__.defineContract = defineContract;
 __Protect__.compileValidator = compileValidator;
 __Protect__.compileSchema = compileSchema;
 __Protect__.validate = validateBoundary;
 __Protect__.boundary = createBoundary;
+__Protect__.selfHealingBoundary = createSelfHealingBoundary;
 __Protect__.literal = literal;
 __Protect__.oneOf = oneOf;
 __Protect__.arrayOf = arrayOf;
 __Protect__.optional = optional;
 __Protect__.nullable = nullable;
+__Protect__.plainObject = plainObject;
 __Protect__.discriminatedUnion = discriminatedUnion;
 __Protect__.lazy = lazy;
 __Protect__.refine = refine;
@@ -1261,6 +1275,7 @@ __Protect__.minLength = minLength;
 __Protect__.maxLength = maxLength;
 __Protect__.email = email;
 __Protect__.signal = createSignal;
+__Protect__.persistedSignal = createPersistedSignal;
 __Protect__.computed = createComputed;
 __Protect__.store = createReactiveStore;
 __Protect__.toPlain = toPlain;

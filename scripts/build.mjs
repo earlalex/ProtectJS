@@ -16,9 +16,9 @@ const legacyJsDir = resolve(rootDir, 'js');
 mkdirSync(distDir, { recursive: true });
 mkdirSync(legacyJsDir, { recursive: true });
 
-const banner = `/*! ProtectJS v3.1.0 | (c) Earl Alexander | MIT License */`;
+const banner = `/*! ProtectJS v3.2.0 | (c) Earl Alexander | MIT License */`;
 
-// 1. Full Engine — ESM, CJS, Minified Browser IIFE
+// 1. Full Engine — ESM, Minified ESM (for zero-build browser apps), CJS, Minified Browser IIFE
 await build({
   entryPoints: [entryPoint],
   outfile: resolve(distDir, 'protect.esm.js'),
@@ -26,6 +26,18 @@ await build({
   platform: 'neutral',
   target: ['es2020'],
   bundle: true,
+  sourcemap: true,
+  banner: { js: banner },
+});
+
+await build({
+  entryPoints: [entryPoint],
+  outfile: resolve(distDir, 'protect.esm.min.js'),
+  format: 'esm',
+  platform: 'neutral',
+  target: ['es2020'],
+  bundle: true,
+  minify: true,
   sourcemap: true,
   banner: { js: banner },
 });
@@ -133,6 +145,7 @@ copyFileSync(resolve(distDir, 'protect.min.js.map'), resolve(legacyJsDir, 'prote
 
 const artifacts = [
   'dist/protect.esm.js',
+  'dist/protect.esm.min.js',
   'dist/protect.cjs',
   'dist/protect.min.js',
   'dist/protect.noop.esm.js',
@@ -141,7 +154,7 @@ const artifacts = [
   'js/protect.min.js',
 ];
 
-console.log('\nProtectJS v3.1.0 Build Complete:\n');
+console.log('\nProtectJS v3.2.0 Build Complete:\n');
 for (const relPath of artifacts) {
   const fullPath = resolve(rootDir, relPath);
   const raw = readFileSync(fullPath);

@@ -1,6 +1,6 @@
 {
   "name": "protectjs",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "description": "Hyper-fast, zero-dependency runtime Design-by-Contract, Composable Boundary Validation, Zero-Proxy Access Control, and Fine-Grained Reactive Signals engine for JavaScript and TypeScript.",
   "type": "module",
   "main": "./dist/protect.cjs",
